@@ -1667,11 +1667,56 @@
   });
 
   /* ------------------------------------------------------------
+     Garage — a hidden extra: triple-click the logo on the home page and a Playgama car game
+     opens in a fresh blank tab. The game is served from Playgama's partner embed endpoint
+     (playgama.com/export/game/<slug>), which is built to be framed; the tab itself stays about:blank
+     and only holds a full-screen iframe.
+     ------------------------------------------------------------ */
+  const Garage = {
+    GAME: { slug: 'extreme-car-driving-simulator', name: 'Extreme Car Driving Simulator' },
+    CLID: '',   // a Playgama partner id, if you register one: it is appended to the embed URL
+    TAPS: 3, WINDOW_MS: 700,
+    url() { return 'https://playgama.com/export/game/' + Garage.GAME.slug + (Garage.CLID ? '?clid=' + encodeURIComponent(Garage.CLID) : ''); },
+    /** The whole document written into the blank tab: a dark page with the game filling it. */
+    html() {
+      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+        + '<title>' + esc(Garage.GAME.name) + '</title>'
+        + '<style>html,body{margin:0;height:100%;background:#0b0e14;overflow:hidden}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}</style></head>'
+        + '<body><iframe src="' + esc(Garage.url()) + '" title="' + esc(Garage.GAME.name) + '" allow="autoplay; fullscreen; gamepad; accelerometer; gyroscope; clipboard-write" allowfullscreen></iframe></body></html>';
+    },
+    /** Open the blank tab and write the game page into it. Returns the window, or null if pop-ups are blocked. */
+    open() {
+      let w = null;
+      try { w = window.open('about:blank', '_blank'); } catch (e) { w = null; }
+      if (!w) { UI.toast('Pop-ups are blocked for this site'); return null; }
+      try { w.document.open(); w.document.write(Garage.html()); w.document.close(); }
+      catch (e) { console.error('garage failed', e); }
+      return w;
+    },
+    /** Count quick clicks on the logo; the third one on the home page opens the garage. */
+    attach(el) {
+      let taps = 0, last = 0;
+      el.addEventListener('click', (e) => {
+        if (Router.parse().page !== 'home') { taps = 0; return; }
+        const now = Date.now();
+        taps = now - last < Garage.WINDOW_MS ? taps + 1 : 1; last = now;
+        if (taps < Garage.TAPS) return;
+        taps = 0; e.preventDefault();
+        Garage.open();
+      });
+    },
+  };
+  PQ.Garage = Garage;
+
+  /* ------------------------------------------------------------
      App boot
      ------------------------------------------------------------ */
   const App = {
     start() {
       const root = document.getElementById('app');
+      const brand = document.querySelector('.brand');
+      if (brand) Garage.attach(brand);
       // Header XP pill + sound toggle
       const refreshXp = () => {
         const pill = document.getElementById('xpPill'); if (!pill) return;

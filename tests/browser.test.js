@@ -24,7 +24,7 @@ async function answerQuestion(page, q, scope) {
 }
 
 async function run(viewport, touch) {
-  const { browser, page, errors } = await launch({ viewport, touch, mobile: touch });
+  const { browser, context, page, errors } = await launch({ viewport, touch, mobile: touch });
   const label = viewport.width + 'px';
   try {
     await page.goto(SITE); await page.waitForTimeout(300);
@@ -37,6 +37,30 @@ async function run(viewport, touch) {
     const startHref = await page.$eval('a.btn-primary.btn-lg', (a) => a.getAttribute('href'));
     assert(GAMES.some((g) => startHref === '#/play/' + g), label + ': Start playing links to a game: ' + startHref);
     assert(await page.evaluate(() => PQ.Games.all().length === 6 && PQ.Vocab.all().length === 31), label + ': 6 games, 31 words registered');
+
+    // ---- the garage: a triple-click on the logo (home only) opens a Playgama car game in a blank tab ----
+    await context.route(/playgama\.com/, (r) => r.abort());   // the embed itself is not fetched in tests
+    const expectedSrc = await page.evaluate(() => PQ.Garage.url());
+    assert(/^https:\/\/playgama\.com\/export\/game\/extreme-car-driving-simulator$/.test(expectedSrc), label + ': the garage embeds the Playgama export page: ' + expectedSrc);
+    let popups = 0; const onPage = () => { popups++; }; context.on('page', onPage);
+    const [garage] = await Promise.all([context.waitForEvent('page', { timeout: 5000 }), page.click('.brand', { clickCount: 3 })]);
+    await garage.waitForLoadState('domcontentloaded').catch(() => {});
+    assert(garage.url() === 'about:blank', label + ': the garage tab is about:blank, got ' + garage.url());
+    const frameSrc = await garage.$eval('iframe', (f) => f.getAttribute('src'));
+    assert(frameSrc === expectedSrc, label + ': the blank tab holds the game iframe: ' + frameSrc);
+    assert(await garage.evaluate(() => { const f = document.querySelector('iframe'); const r = f.getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1 && f.getAttribute('allow').includes('fullscreen'); }), label + ': the iframe fills the tab');
+    assert((await garage.title()) === 'Extreme Car Driving Simulator', label + ': the tab is titled after the game');
+    await garage.close();
+    assert(popups === 1 && (await page.evaluate(() => PQ.Router.parse().page)) === 'home', label + ': one tab opened, still home');
+    await page.waitForTimeout(800);   // past the tap window
+    await page.click('.brand', { clickCount: 2 }); await page.waitForTimeout(400);
+    assert(popups === 1, label + ': a double-click opens nothing');
+    await page.waitForTimeout(800);
+    await go(page, '#/words', 300);
+    await page.click('.brand', { clickCount: 3 }); await page.waitForTimeout(400);
+    assert(popups === 1 && (await page.evaluate(() => PQ.Router.parse().page)) === 'home', label + ': off the home page the logo just goes home');
+    context.off('page', onPage);
+    await context.unroute(/playgama\.com/);
 
     // ---- every route: no console errors, no horizontal overflow ----
     for (const r of ROUTES) {

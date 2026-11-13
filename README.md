@@ -17,6 +17,8 @@ in your browser (`localStorage`), and weak words are served more often until the
 | **Word Rain** | Arcade typing defense: destroy falling words by spelling them correctly. |
 | **Word Highway** | Open-world 3D driving: an endless procedural world of roads and five blocky biomes (plains, forest, desert, snow, badlands), villages and cities, coins, trees, rocks, lava and frozen pools, plus landmarks of each biome (windmills, barns and water towers on the plains; watchtowers, campfires and mushrooms in the forest; pyramids, palms and adobe houses in the desert; igloos, lodges and cabins in the snow; volcanoes, mines and obelisks in the badlands; fountains, bus shelters, radio masts and billboards in cities). A day/night cycle (about eight minutes per day) moves the sun and moon, warms the dawn and dusk sky, brings out the stars, and at night lights the windows, street lamps and the car's headlights. Full car control (gas, brake, reverse, steering, handbrake, nitro) with a speedometer. The world is cut into walled districts; the gates between them sit on the roads and open only when you answer a word question, so you can roam off-road but never skip a gate. Drawn with a perspective projection on canvas, no libraries. |
 
+**Hidden extra:** triple-click the logo on the home page and a blank tab opens with a Playgama car game (Extreme Car Driving Simulator, served from Playgama's partner embed endpoint). The slug and an optional partner id live in `PQ.Garage` in `js/core.js`.
+
 Typing tip: type a vowel or `n`, then press <kbd>`</kbd> to add its accent (a → á, n → ñ). There is
 also an on-screen accent bar in every typing game.
 
