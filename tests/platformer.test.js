@@ -45,7 +45,10 @@ async function answer(page, kind) {
     return fb.classList.contains('ok') ? 'correct' : fb.classList.contains('accent') ? 'accent' : 'wrong';
   });
   const feedbackHtml = await page.evaluate(() => document.querySelector('.modal-backdrop .quiz-feedback').innerHTML);
-  // continue (Enter triggers the QuizUI continue handler)
+  // continue (Enter triggers the QuizUI continue handler). QuizUI moves focus to the Continue button shortly after
+  // grading; until then the element that submitted the answer (disabled input / option / letter) still holds focus
+  // and swallows Enter, so wait for that focus move like a learner reading the feedback would.
+  await page.waitForFunction(() => { const b = document.querySelector('.modal-backdrop .quiz-actions button.btn-primary'); return !!b && document.activeElement === b; }, null, { timeout: 4000 });
   await page.keyboard.press('Enter');
   await page.waitForSelector('.modal-backdrop', { state: 'detached', timeout: 4000 });
   return { status, info, feedbackHtml };
@@ -372,8 +375,8 @@ async function holdKey(page, key, ms) {
       const gs = await dbg(page, () => PQ.Progress.gameStats('platformer'));
       assert(gs.plays === 1 && gs.best > 0, 'restart persisted the run: ' + JSON.stringify(gs));
       // the word just asked is not asked again right after a restart; jump buffer does not survive a question;
-      // a key still held when the question closes keeps the hero moving
-      await dbg(page, () => PQ.Settings.set('cats', ['pronoun-s']));
+      // a key still held when the question closes keeps the hero moving (small pool: group 1, seven words)
+      await dbg(page, () => PQ.Settings.set('cats', ['g1']));
       await page.keyboard.down('ArrowRight'); await page.waitForTimeout(100);
       await dbg(page, () => { PQ.debug.platformer.state.energy = 0; PQ.debug.platformer.state.player.buffer = 0.12; });
       await page.waitForSelector('.modal-backdrop .quiz');
