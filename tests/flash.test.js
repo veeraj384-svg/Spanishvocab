@@ -56,7 +56,7 @@ async function desktop() {
   const registered = await page.evaluate(() => { const g = PQ.Games.get('flash'); return g && g.name + '|' + g.icon + '|' + g.order + '|' + g.accent; });
   assert(registered === 'Memory Deck|🃏|5|var(--c-sky)', 'registration: ' + registered);
   assert((await page.locator('.g-flash-deck').count()) === 4, 'four deck cards (due, weak, all, category)');
-  assert((await page.locator('.g-flash-cats .chip').count()) === 4, 'one chip per category');
+  assert((await page.locator('.g-flash-cats .chip').count()) === 6, 'one chip per category (six groups)');
   assert((await page.locator('.g-flash-seg button[data-dir="en-es"]').getAttribute('aria-pressed')) === 'true', 'English → Spanish is the default direction');
   assert(!(await page.locator('.g-flash-start .g-flash-recall-toggle input').isChecked()), 'active recall defaults to off');
   assert((await page.locator('.g-flash-deck[data-deck="due"] .g-flash-deck-count').textContent()).includes('20 cards'), 'fresh profile: 20 due cards');
@@ -125,7 +125,7 @@ async function desktop() {
   s = await snap(page);
   assert(s.recall === true && (await page.locator('.g-flash-input').count()) === 1, 'recall toggle adds the input to the current card');
   assert((await page.locator('.g-flash-recall .accent-key').count()) >= 7, 'accent bar on the card');
-  const accentId = await force(page, ['mayuscula', 'cuando', 'donde', 'despues', 'quien']);
+  const accentId = await force(page, ['alli', 'aqui', 'detras-de', 'el-raton', 'tu-estas']);
   const ea = await entry(page, accentId);
   await shot(page, 'desktop-recall-front');
   await attempt(page, ea.stripped);
@@ -147,7 +147,7 @@ async function desktop() {
   await settled(page, 3);
 
   // ---- Correct attempt → Good suggested, 4 = Easy (+5 bonus) ----
-  const okId = await force(page, ['cuando', 'mayuscula', 'donde', 'que-deberia']);
+  const okId = await force(page, ['la-mesa', 'la-silla', 'el-suelo', 'la-puerta']);
   const eo = await entry(page, okId);
   await attempt(page, eo.base);
   s = await snap(page);
@@ -160,7 +160,7 @@ async function desktop() {
   await settled(page, 4);
 
   // ---- Wrong attempt → Again suggested; speaker button; override with Good ----
-  const badId = await force(page, ['quizas', 'usted', 'ella', 'cuando']);
+  const badId = await force(page, ['la-pared', 'el-teclado', 'entre', 'arriba']);
   await attempt(page, 'zzzz');
   s = await snap(page);
   assert(s.current.attempt.status === 'wrong' && (await page.locator('.g-flash-attempt.is-wrong .diff .d-bad').count()) >= 1, 'wrong attempt diffed');
@@ -276,19 +276,25 @@ async function desktop() {
   await page.waitForSelector('.g-flash-card.is-flipped');
   await page.keyboard.press('3');
   await settled(page, 1);
-  await page.reload();
-  await page.waitForSelector('.g-flash-start');
+  // Headless Chromium sometimes hands a reloaded file:// document a stale, empty localStorage snapshot (every pq.* key the
+  // page wrote is missing, and reappears on the next load). Reload again while the progress saved by the rating above is
+  // missing, so the direction check below tests the app, not that browser quirk.
+  for (let i = 0; i < 8; i++) {
+    await page.reload();
+    await page.waitForSelector('.g-flash-start');
+    if (await page.evaluate(() => !!localStorage.getItem('pq.progress.v1'))) break;
+  }
   assert((await page.locator('.g-flash-seg button[data-dir="es-en"]').getAttribute('aria-pressed')) === 'true', 'direction remembered after reload');
   await page.click('.g-flash-seg button[data-dir="en-es"]');
 
-  // ---- Category deck ----
-  await page.click('.g-flash-cats .chip[data-cat="question"]');
+  // ---- Group deck (categories are the six groups of the sheet) ----
+  await page.click('.g-flash-cats .chip[data-cat="g2"]');
   await page.waitForSelector('.g-flash-session .g-flash-card');
   s = await snap(page);
-  assert(s.deck === 'category' && s.cat === 'question' && s.n === 10, 'question deck has all 10 words: ' + JSON.stringify(s));
+  assert(s.deck === 'category' && s.cat === 'g2' && s.n === 7, 'Group 2 deck has all 7 words: ' + JSON.stringify(s));
   const cats = await page.evaluate((ids) => ids.map((id) => PQ.Vocab.byId(id).cat), s.cards);
-  assert(cats.every((c) => c === 'question'), 'every card from the chosen category');
-  assert((await page.locator('.g-flash-deckchip').textContent()).includes('Question words'), 'deck chip names the category');
+  assert(cats.every((c) => c === 'g2'), 'every card from the chosen group');
+  assert((await page.locator('.g-flash-deckchip').textContent()).includes('Group 2'), 'deck chip names the group');
   await page.evaluate(() => PQ.debug.flash.start('all', { dir: 'en-es', recall: false, autoSay: false }));
   s = await snap(page);
   assert(s.deck === 'all' && s.recall === false && s.autoSay === false, 'debug start with options');
@@ -335,14 +341,17 @@ async function mobile() {
   await page.tap('.g-flash-session .g-flash-recall-toggle');
   s = await snap(page);
   assert(s.recall === true, 'recall toggled by touch');
-  const id = await force(page, ['mayuscula', 'cuando']);
+  // id → [stem typed, accent key tapped, rest typed, expected value]
+  const RECALL = { 'el-raton': ['el rat', 'ó', 'n', 'el ratón'], 'detras-de': ['detr', 'á', 's de', 'detrás de'] };
+  const id = await force(page, Object.keys(RECALL));
+  const [stem, key, rest, full] = RECALL[id];
   await page.waitForSelector('.g-flash-input:not(:disabled)');
   await page.tap('.g-flash-input');
-  await page.keyboard.type(id === 'mayuscula' ? 'may' : 'cu');
-  await page.tap('.g-flash-recall .accent-key:has-text("' + (id === 'mayuscula' ? 'ú' : 'á') + '")');
-  await page.keyboard.type(id === 'mayuscula' ? 'scula' : 'ndo');
+  await page.keyboard.type(stem);
+  await page.tap('.g-flash-recall .accent-key:has-text("' + key + '")');
+  await page.keyboard.type(rest);
   const val = await page.inputValue('.g-flash-input');
-  assert(val === (id === 'mayuscula' ? 'mayúscula' : 'cuándo'), 'accent key inserted at the caret: ' + val);
+  assert(val === full, 'accent key inserted at the caret: ' + val);
   await shot(page, 'mobile-recall-front');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.g-flash-card.is-flipped');
