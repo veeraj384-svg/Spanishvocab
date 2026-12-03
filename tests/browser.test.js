@@ -36,7 +36,7 @@ async function run(viewport, touch) {
     assert(await page.$$eval('.game-card', (els) => els.every((el) => /gradient|url\(/.test(getComputedStyle(el).backgroundImage))), label + ': game cards paint a gradient or their artwork');
     const startHref = await page.$eval('a.btn-primary.btn-lg', (a) => a.getAttribute('href'));
     assert(GAMES.some((g) => startHref === '#/play/' + g), label + ': Start playing links to a game: ' + startHref);
-    assert(await page.evaluate(() => PQ.Games.all().length === 6 && PQ.Vocab.all().length === 31), label + ': 6 games, 31 words registered');
+    assert(await page.evaluate(() => PQ.Games.all().length === 6 && PQ.Vocab.all().length === 41), label + ': 6 games, 41 words registered');
 
     // ---- the garage: a triple-click on the logo (home only) opens a Playgama car game in a blank tab ----
     await context.route(/playgama\.com/, (r) => r.abort());   // the embed itself is not fetched in tests
@@ -123,13 +123,13 @@ async function run(viewport, touch) {
 
     // ---- spell: category filter restricts the round; XP pill updates ----
     const xpBefore = await page.textContent('#xpPill');
-    await page.evaluate(() => PQ.Settings.set('cats', ['question']));
+    await page.evaluate(() => PQ.Settings.set('cats', ['g2']));
     await go(page, '#/play/spell', 400);
     await page.evaluate(() => PQ.debug.spell.start('quick'));
     await page.waitForSelector('.g-spell .quiz', { timeout: 4000 });
     for (let i = 0; i < 3; i++) {
       const q = await page.evaluate(() => { const q = PQ.debug.spell.ctl.question; return { kind: q.kind, canonical: q.canonical, needs: q.needs, options: q.options, cat: q.entry.cat }; });
-      assert(q.cat === 'question', label + ': category filter respected in Spell Forge, got ' + q.cat);
+      assert(q.cat === 'g2', label + ': group filter (g2) respected in Spell Forge, got ' + q.cat);
       await answerQuestion(page, q, '.g-spell');
     }
     await page.evaluate(() => PQ.Settings.set('cats', null));
@@ -164,7 +164,7 @@ async function run(viewport, touch) {
 
     // ---- words page practice modal ----
     await go(page, '#/words', 400);
-    assert((await page.$$('.word-row')).length === 31, label + ': 31 words listed');
+    assert((await page.$$('.word-row')).length === 41, label + ': 41 words listed');
     await page.click('.word-row button:has-text("Practice")');
     await page.waitForSelector('.modal-backdrop .quiz', { timeout: 4000 });
     const kind = await page.$eval('.modal-backdrop .quiz', (el) => el.getAttribute('data-kind'));
