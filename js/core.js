@@ -222,6 +222,10 @@
     category(id) { return window.VOCAB_CATEGORIES.find((c) => c.id === id) || null; },
     byId(id) { return window.VOCAB.find((e) => e.id === id) || null; },
     byCategory(cat) { return window.VOCAB.filter((e) => e.cat === cat); },
+    /** The sections of the sheet (prepositions, estar, nouns): a label per word, not a filter. */
+    topics() { return (window.VOCAB_TOPICS || []).slice(); },
+    topic(id) { return (window.VOCAB_TOPICS || []).find((t) => t.id === id) || null; },
+    byTopic(id) { return window.VOCAB.filter((e) => e.topic === id); },
     /** Words enabled by the user's category filter (never empty: falls back to all). */
     active() {
       const cats = Settings.get('cats');
@@ -418,7 +422,7 @@
       } else if (entry.forms) {
         sub = 'either form is fine';
       }
-      if (entry.cat === 'question') sub = sub || 'question word';
+      if (!sub && entry.topic === 'estar') sub = 'a form of estar';
       return { kind: 'typed', entry, prompt: entry.en, sub, canonical, accepted, hint: Quiz.hint(entry, canonical) };
     },
     /** Multiple-choice: show English, choose the correctly spelled Spanish among accent traps. */
@@ -1649,7 +1653,7 @@
     const cur = Settings.get('cats') || [];
     Vocab.categories().forEach((c) => {
       const on = cur.includes(c.id);
-      const chip = UI.h('button.chip', { type: 'button', 'aria-pressed': on ? 'true' : 'false' }, c.icon + ' ' + c.en + ' (' + Vocab.byCategory(c.id).length + ')');
+      const chip = UI.h('button.chip', { type: 'button', 'aria-pressed': on ? 'true' : 'false', title: c.sub || c.en }, c.icon + ' ' + c.en + (c.sub ? ' · ' + c.sub : '') + ' (' + Vocab.byCategory(c.id).length + ')');
       chip.addEventListener('click', () => {
         const list = (Settings.get('cats') || []).slice();
         const i = list.indexOf(c.id);

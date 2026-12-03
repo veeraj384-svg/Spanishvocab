@@ -45,11 +45,11 @@
     due:      { id: 'due',      name: 'Due today',    icon: '📅', accent: 'var(--c-sky)',   key: '1', desc: 'Words due for review today. Words you have never seen count as due.' },
     weak:     { id: 'weak',     name: 'Weakest',      icon: '🎯', accent: 'var(--c-rose)',  key: '2', desc: 'Your twelve weakest words.' },
     all:      { id: 'all',      name: 'All words',    icon: '🃏', accent: 'var(--c-amber)', key: '3', desc: 'Up to twenty cards from the whole sheet.' },
-    category: { id: 'category', name: 'By category', icon: '🗂️', accent: 'var(--c-lav)',   key: '',  desc: 'One group from the sheet, every word once.' },
+    category: { id: 'category', name: 'By group', icon: '🗂️', accent: 'var(--c-lav)',   key: '',  desc: 'One group from the sheet, every word once.' },
     review:   { id: 'review',   name: 'Review again', icon: '🔁', accent: 'var(--c-mint)',  key: '',  desc: 'Only the cards you rated "Again".' },
   };
   // Short category labels for chips (the sheet titles are long sentences).
-  const CAT_SHORT = { 'pronoun-s': 'Pronouns (singular)', 'pronoun-p': 'Pronouns (plural)', question: 'Question words', random: 'Random words' };
+  const CAT_SHORT = {};   // labels fall back to the group name ("Group 1")
 
   /* ------------------------------------------------------------
      Module state

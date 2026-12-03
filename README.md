@@ -1,9 +1,9 @@
 # Spanish Vocab 🎮
 
 A premium, zero-build website of games for memorizing the **spelling and accents** of the
-Spanish vocabulary sheet (*Subject pronouns and more*: subject pronouns, question words and everyday phrases).
+Spanish vocabulary sheet (*Prepositions, estar and the classroom*: prepositions, the verb estar and classroom nouns).
 
-All 31 words from the sheet are in `js/data.js`. Progress, XP and per-word mastery are stored
+All 41 words from the sheet are in `js/data.js`, in the sheet's order and cut into six groups of seven. The groups are the site's word filter: pick one or more on the home page, the Words page or the progress page and every game draws only from them. Progress, XP and per-word mastery are stored
 in your browser (`localStorage`), and weak words are served more often until they stick.
 
 ## Games

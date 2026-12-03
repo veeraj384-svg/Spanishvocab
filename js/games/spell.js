@@ -41,11 +41,11 @@
     quick:    { id: 'quick',    name: 'Quick 10',     icon: '⚡', accent: 'var(--c-mint)',  key: '1', desc: 'Ten words, weighted toward the ones you keep missing.' },
     weak:     { id: 'weak',     name: 'Weak words',   icon: '🎯', accent: 'var(--c-lav)',   key: '2', desc: 'Your ten weakest words.' },
     marathon: { id: 'marathon', name: 'Marathon',     icon: '♾️', accent: 'var(--c-rose)',  key: '3', desc: 'Keep going until you miss three. Accent slips count.' },
-    category: { id: 'category', name: 'By category',  icon: '🗂️', accent: 'var(--c-amber)', key: '4', desc: 'One whole group from the sheet, every word once.' },
+    category: { id: 'category', name: 'By group',  icon: '🗂️', accent: 'var(--c-amber)', key: '4', desc: 'One whole group from the sheet, every word once.' },
     retry:    { id: 'retry',    name: 'Retry missed', icon: '🔁', accent: 'var(--c-sky)',   key: '',  desc: 'Only the words you just missed, typed out in full.' },
   };
   // Short category labels for chips (the sheet titles are long sentences).
-  const CAT_SHORT = { 'pronoun-s': 'Pronouns (singular)', 'pronoun-p': 'Pronouns (plural)', question: 'Question words', random: 'Random words' };
+  const CAT_SHORT = {};   // labels fall back to the group name ("Group 1")
 
   /* ------------------------------------------------------------
      Module state

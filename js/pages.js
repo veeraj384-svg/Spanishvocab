@@ -20,7 +20,7 @@
   const LEVEL_TITLES = ['Novato', 'Aprendiz', 'Estudiante', 'Explorador', 'Experto', 'Maestro', 'Leyenda'];
   const ALL_CAT = 'all';
   // Short chip labels keep the sticky toolbar to one row of chips; the full sheet title is in the chip's title / aria-label.
-  const SHORT_CAT = { 'pronoun-s': 'Pronouns (singular)', 'pronoun-p': 'Pronouns (plural)', question: 'Question words', random: 'Random words' };
+  const SHORT_CAT = {};   // chip labels fall back to the group name ("Group 1"); the full title adds its first → last word
 
   /* ------------------------------------------------------------
      Page lifecycle
@@ -69,6 +69,12 @@
   /* ------------------------------------------------------------
      Shared widgets
      ------------------------------------------------------------ */
+  /** A small tag naming the sheet section a word comes from (prepositions, estar, nouns). */
+  function topicTag(e) {
+    const t = Vocab.topic(e.topic);
+    return t ? UI.h('span.pg-topic', { title: t.es }, t.en) : null;
+  }
+
   function catIcon(c, extra) {
     return UI.h('div.pg-cat-icon' + (extra || ''), { style: { '--cat': c.color }, 'aria-hidden': 'true' }, c.icon);
   }
@@ -180,7 +186,7 @@
       group.querySelectorAll('.chip').forEach((chip) => chip.setAttribute('aria-pressed', cur.includes(chip.dataset.cat) ? 'true' : 'false'));
     };
     Vocab.categories().forEach((c) => {
-      const chip = UI.h('button.chip', { type: 'button', dataset: { cat: c.id } }, c.icon + ' ' + c.en + ' (' + Vocab.byCategory(c.id).length + ')');
+      const chip = UI.h('button.chip', { type: 'button', dataset: { cat: c.id }, title: c.sub || c.en }, c.icon + ' ' + c.en + (c.sub ? ' · ' + c.sub : '') + ' (' + Vocab.byCategory(c.id).length + ')');
       chip.addEventListener('click', () => {
         const list = (Settings.get('cats') || []).slice();
         const i = list.indexOf(c.id);
@@ -240,7 +246,7 @@
       chips.appendChild(chip);
     };
     makeChip(ALL_CAT, '✦', 'All');
-    cats.forEach((c) => makeChip(c.id, c.icon, SHORT_CAT[c.id] || c.en, c.color, c.en));
+    cats.forEach((c) => makeChip(c.id, c.icon, SHORT_CAT[c.id] || c.en, c.color, c.sub ? c.en + ' · ' + c.sub : c.en));
 
     const accInput = UI.h('input', { type: 'checkbox' });
     const accToggle = UI.h('label.toggle.pg-toggle.pg-toggle-accents', null, accInput, UI.h('span.track'),
@@ -260,8 +266,8 @@
       const sec = UI.h('section.pg-cat', { dataset: { cat: c.id }, style: { '--cat': c.color }, 'aria-label': c.en },
         UI.h('div.pg-cat-head', null,
           catIcon(c),
-          UI.h('div.pg-cat-titles', null, UI.h('h3', { lang: 'es' }, c.es), UI.h('div.pg-cat-en', null, c.en)),
-          UI.h('div.pg-cat-meta', null, count, UI.h('div.bar.pg-cat-bar', { title: 'Category mastery' }, fill))));
+          UI.h('div.pg-cat-titles', null, UI.h('h3', { lang: 'es' }, c.es), UI.h('div.pg-cat-en', null, c.sub ? c.en + ' · ' + c.sub : c.en)),
+          UI.h('div.pg-cat-meta', null, count, UI.h('div.bar.pg-cat-bar', { title: 'Group mastery' }, fill))));
       const rowsEl = UI.h('div.pg-rows');
       words.forEach((e, i) => { const row = buildRow(e, i); rows.set(e.id, row); rowsEl.appendChild(row); });
       sec.appendChild(rowsEl);
@@ -285,7 +291,7 @@
     function buildRow(e, i) {
       const row = UI.h('div.word-row.pg-row', { dataset: { id: e.id }, style: { '--i': Math.min(i, 14) } },
         UI.h('div.es', { lang: 'es', html: Text.highlightAccents(e.es) }),
-        UI.h('div.pg-row-text', null, UI.h('div.en', null, e.en), e.note ? UI.h('div.note.small.muted', null, e.note) : null),
+        UI.h('div.pg-row-text', null, UI.h('div.en', null, e.en, topicTag(e)), e.note ? UI.h('div.note.small.muted', null, e.note) : null),
         UI.h('div.pg-row-mastery', null, UI.masteryDots(e.id)),
         UI.h('div.pg-row-actions', null,
           sayButton(e),
@@ -437,7 +443,7 @@
     }
 
     function buildCategoryMastery() {
-      const card = UI.h('section.card.pg-catmastery', { 'aria-label': 'Mastery by category' }, UI.h('div.eyebrow', null, 'By category'), UI.h('h3', null, 'Mastery by category'));
+      const card = UI.h('section.card.pg-catmastery', { 'aria-label': 'Mastery by group' }, UI.h('div.eyebrow', null, 'By group'), UI.h('h3', null, 'Mastery by group'));
       cats.forEach((c) => {
         const s = Progress.summary(Vocab.byCategory(c.id));
         const pct = Math.round(s.avg * 100);

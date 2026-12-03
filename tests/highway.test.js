@@ -103,12 +103,15 @@ async function answer(page, correct) {
       await dbg(page, () => PQ.debug.highway.setInput({ gas: false }));
 
       // ---- wrong answer: no fuel, the barrier stays down and blocks, then the gate asks again ----
+      const coinsBefore = (await st(page)).coins;
       await dbg(page, () => { PQ.debug.highway.setFuel(50); PQ.debug.highway.teleport(92, 36, 0); PQ.debug.highway.setInput({ gas: true }); });
       await page.waitForSelector('.modal-backdrop .quiz', { timeout: 5000 });
       const q2 = await answer(page, false);
       s = await st(page);
       assert(s.mode === 'play' && !s.cleared.includes('z:0:1') && s.gates === 1 && s.streak === 0 && s.missed === 1, 'wrong answer leaves the gate closed: ' + JSON.stringify(s.cleared));
-      assert(Math.abs(s.fuel - 50) < 1.5, 'no fuel for a wrong answer: ' + s.fuel);
+      // no reward for a wrong answer: only a stray road coin on the way to the gate (random per world) may add a little
+      const stray = s.coins - coinsBefore;
+      assert(stray ? s.fuel > 48 && s.fuel < 50 + 15 * stray : Math.abs(s.fuel - 50) < 1.5, 'no fuel for a wrong answer: ' + JSON.stringify({ fuel: s.fuel, strayCoins: stray }));
       const w2 = await dbg(page, (id) => PQ.Progress.word(id), q2.entryId);
       assert(w2.wrong === 1 || w2.acc === 1, 'progress recorded the miss');
       const bumpsBefore = s.bumps;

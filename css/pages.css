@@ -266,3 +266,6 @@
 .pg-game-icon { background: linear-gradient(160deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.08)); border-color: rgba(255, 255, 255, 0.42); }
 .pg-game-val, .pg-game-cta { color: #fff; }
 .pg-game .tiny.muted { color: rgba(255, 255, 255, 0.75); }
+
+/* Sheet-section tag on a word row (prepositions / estar / nouns) */
+.pg-topic { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; border: 1px solid rgba(128, 140, 160, 0.35); font-size: 0.7rem; line-height: 1.4; opacity: 0.75; vertical-align: middle; white-space: nowrap; }
