@@ -1314,7 +1314,9 @@
         } else {
           const btn = UI.h('button.btn.btn-primary', { type: 'button', onclick: cont }, status === 'correct' ? 'Continue →' : 'Got it →');
           actions.appendChild(btn);
-          setTimeout(() => { try { btn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 30);
+          // Focus Continue right away: while the disabled input or the pressed option still holds focus, an Enter
+          // would be swallowed by it instead of continuing.
+          try { btn.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
           // The keystroke that submitted the answer is still bubbling: ignore events older than now.
           const armedAt = performance.now();
           const onKey = (e) => {
@@ -1372,7 +1374,13 @@
           input.disabled = true;
           finish(r.status, { input: r.input, expected: r.expected });
         };
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (!staleKey(e)) submit(); } });
+        input.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (answered) return; // graded: let the Enter reach the document-level Continue handler
+          e.stopPropagation();
+          if (!staleKey(e)) submit();
+        });
         const submitBtn = UI.h('button.btn.btn-primary', { type: 'button', onclick: submit }, 'Check');
         actions.appendChild(submitBtn);
         if (opts.allowHint !== false) {

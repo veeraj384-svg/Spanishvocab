@@ -285,7 +285,7 @@
 
     /* ---- Footnote ---- */
     page.appendChild(UI.h('div.pg-footnote.card', null,
-      UI.h('div.pg-footnote-item', null, UI.h('span.pg-footnote-icon', { 'aria-hidden': 'true' }, '📌'), UI.h('div', null, UI.h('b', null, 'Ordinals: '), meta.footnote)),
+      UI.h('div.pg-footnote-item', null, UI.h('span.pg-footnote-icon', { 'aria-hidden': 'true' }, '📌'), UI.h('div', null, UI.h('b', null, 'Accents: '), meta.footnote)),
       UI.h('div.pg-footnote-item', null, UI.h('span.pg-footnote-icon', { 'aria-hidden': 'true' }, '⌨️'), UI.h('div', { html: TYPING_TIP }))));
 
     function buildRow(e, i) {
