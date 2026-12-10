@@ -454,6 +454,29 @@ p { margin: 0 0 var(--sp-4); }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
 
 
+/* Home: the final quiz banner under the games grid */
+.exam-card {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-5); margin-top: var(--sp-4);
+  padding: 20px 24px; color: var(--text); position: relative; overflow: hidden; isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--c-lav)) 40%, var(--border));
+}
+.exam-card::before {
+  content: ''; position: absolute; z-index: -1; left: -10%; top: -120%; width: 420px; height: 420px; border-radius: 50%;
+  background: var(--accent, var(--c-lav)); opacity: 0.16; filter: blur(80px); pointer-events: none; transition: opacity var(--t-med);
+}
+.exam-card:hover { text-decoration: none; border-color: var(--accent, var(--c-lav)); }
+.exam-card:hover::before { opacity: 0.3; }
+.exam-card .icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-size: 1.6rem; color: var(--accent, var(--c-lav)); background: var(--surface-2); border: 1px solid var(--border); }
+.exam-card .eyebrow { margin-bottom: 4px; }
+.exam-card .exam-name { font-family: var(--font-display); font-size: 1.4rem; font-weight: 800; line-height: 1.2; }
+.exam-card .exam-tag { margin-top: 4px; font-size: 0.95rem; }
+.exam-card .exam-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; white-space: nowrap; }
+.exam-card .exam-best { font-weight: 600; }
+@media (max-width: 640px) {
+  .exam-card { grid-template-columns: auto 1fr; padding: 16px; gap: var(--sp-4); }
+  .exam-card .exam-side { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; white-space: normal; text-align: left; }
+}
+
 /* Home: reset link */
 .home-reset { color: var(--muted); }
 .home-reset:hover { color: var(--c-rose); background: rgba(239, 59, 77, 0.1); }

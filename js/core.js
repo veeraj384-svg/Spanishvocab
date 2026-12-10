@@ -526,6 +526,7 @@
         blaster: '<path d="M21 3l-8.5 8.5M21 3c-2.3 1-4.3 2.4-6 4.2"/><circle cx="8.5" cy="15.5" r="5"/>',
         flash: '<rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v12"/>',
         highway: '<path d="M3 13l2.2-5.2A1.5 1.5 0 0 1 6.6 7h10.8a1.5 1.5 0 0 1 1.4.8L21 13v5H3z"/><circle cx="7.5" cy="17.5" r="1.6"/><circle cx="16.5" cy="17.5" r="1.6"/><path d="M5 13h14"/>',
+        final: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11v5c0 1.5 2.5 3 5 3s5-1.5 5-3v-5"/><path d="M21 9v6"/>',
       };
       const p = paths[id]; if (!p) return null;
       return '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
@@ -1637,7 +1638,7 @@
     // Games grid
     page.appendChild(UI.h('div.page-head', { style: { marginTop: '40px' } }, UI.h('div', null, UI.h('div.eyebrow', null, 'Play'), UI.h('h2', null, 'Games'))));
     const grid = UI.h('div.grid.grid-3');
-    const games = Games.all();
+    const games = Games.all().filter((g) => !g.exam);
     if (!games.length) grid.appendChild(UI.h('div.card', null, 'No games loaded yet.'));
     games.forEach((g) => {
       const best = Progress.best(g.id);
@@ -1648,6 +1649,22 @@
       grid.appendChild(card);
     });
     page.appendChild(grid);
+
+    // The test: every word once, typed (shown apart from the games)
+    Games.all().filter((g) => g.exam).forEach((g) => {
+      const st = Progress.gameStats(g.id);
+      const outOf = st.outOf || Vocab.all().length;
+      const bestText = st.plays ? 'Best ' + st.best + ' / ' + outOf + ' · ' + st.plays + (st.plays === 1 ? ' attempt' : ' attempts') : 'Not taken yet';
+      page.appendChild(UI.h('a.card.card-hover.exam-card', { href: '#/play/' + g.id, style: { '--accent': g.accent || 'var(--c-lav)' }, 'aria-label': g.name + ': ' + (g.tagline || '') },
+        UI.glyph(g.id) ? UI.h('div.icon', { html: UI.glyph(g.id) }) : UI.h('div.icon', null, g.icon || '🎓'),
+        UI.h('div.exam-text', null,
+          UI.h('div.eyebrow', null, 'Test yourself'),
+          UI.h('div.exam-name', null, g.name),
+          UI.h('div.exam-tag.text-2', null, g.tagline || '')),
+        UI.h('div.exam-side', null,
+          UI.h('div.exam-best.small' + (st.plays ? '' : '.muted'), null, bestText),
+          UI.h('span.btn.btn-primary', null, st.plays ? 'Take it again →' : 'Take the quiz →'))));
+    });
 
     // Weak words + category filter
     const lower = UI.h('div.grid.grid-2', { style: { marginTop: '32px' } });

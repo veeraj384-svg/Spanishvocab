@@ -3,7 +3,7 @@
 const { launch, assert, SITE } = require('./helpers');
 
 const ROUTES = ['#/', '#/words', '#/stats', '#/play/platformer', '#/play/spell', '#/play/accent', '#/play/blaster', '#/play/flash', '#/play/highway'];
-const GAMES = ['platformer', 'spell', 'accent', 'blaster', 'flash', 'highway'];
+const GAMES = ['platformer', 'spell', 'accent', 'blaster', 'flash', 'highway', 'final'];
 
 const go = async (page, hash, ms) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(ms || 250); };
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -36,7 +36,7 @@ async function run(viewport, touch) {
     assert(await page.$$eval('.game-card', (els) => els.every((el) => /gradient|url\(/.test(getComputedStyle(el).backgroundImage))), label + ': game cards paint a gradient or their artwork');
     const startHref = await page.$eval('a.btn-primary.btn-lg', (a) => a.getAttribute('href'));
     assert(GAMES.some((g) => startHref === '#/play/' + g), label + ': Start playing links to a game: ' + startHref);
-    assert(await page.evaluate(() => PQ.Games.all().length === 6 && PQ.Vocab.all().length === 41), label + ': 6 games, 41 words registered');
+    assert(await page.evaluate(() => PQ.Games.all().length === 7 && PQ.Vocab.all().length === 41), label + ': 7 games, 41 words registered');
 
     // ---- the garage: a triple-click on the logo (home only) opens a Playgama car game in a blank tab ----
     await context.route(/playgama\.com/, (r) => r.abort());   // the embed itself is not fetched in tests
