@@ -963,7 +963,11 @@
                     bpm: 70, root: 48, mode: 'major', prog: [1, 6, 2, 5, 4, 5, 3, 6], swing: 0.22, drums: 'soft', lead: 'melody', seed: 71 },
       highway:    { file: 'assets/music/moavii-downtown.mp3', credit: '“Downtown” by Moavii · freetouse.com', vol: 0.8,
                     bpm: 88, root: 50, mode: 'minor', prog: [1, 6, 4, 5, 1, 6, 7, 5], swing: 0.14, drums: 'lofi', lead: 'melody', seed: 97 },
+      final:      { file: 'assets/music/moavii-downtown.mp3', credit: '“Downtown” by Moavii · freetouse.com', vol: 0.8,
+                    bpm: 72, root: 50, mode: 'major', prog: [1, 4, 5, 1, 6, 4, 2, 5], swing: 0.2,  drums: 'soft', lead: 'melody', seed: 113 },
     },
+    /** The style for a track id; a page or game without its own entry gets the site's. */
+    style(id) { return Music.STYLES[id] || Music.STYLES.site || null; },
     _track: null, _song: null, _timer: 0, _step: 0, _next: 0, _bus: null, _noise: null, _armed: false,
     _audio: null,      // the Audio element of the recording currently wanted (one element per file, so each track resumes where it left off)
     _audios: {}, _broken: {},
@@ -972,13 +976,13 @@
     want(id) { Music._track = id || null; if (id && Music.enabled()) Music.start(); else Music.stop(); },
     toggle() { Settings.set('music', !(Settings.get('music') !== false)); if (Music.enabled() && Music._track) Music.start(); else Music.stop(); return Music.enabled(); },
     /** Music loudness = master × music × the style's own level. */
-    gain() { const st = Music.STYLES[Music._track]; return 0.11 * (st ? st.vol : 1) * Sound.level('volMaster') * Sound.level('volMusic'); },
+    gain() { const st = Music.style(Music._track); return 0.11 * (st ? st.vol : 1) * Sound.level('volMaster') * Sound.level('volMusic'); },
     applyVolume() {
       if (Music._bus && Sound._ctx && Music._timer) { const t = Sound._ctx.currentTime; Music._bus.master.gain.cancelScheduledValues(t); Music._bus.master.gain.setTargetAtTime(Math.max(0.0001, Music.gain()), t, 0.08); }
       if (Music._audio) Music._audio.volume = Music.fileVolume();
     },
     /** Loudness of a recorded track = master × music × the track's own level. */
-    fileVolume() { const st = Music.STYLES[Music._track]; return Math.max(0, Math.min(1, (st && st.vol || 1) * Sound.level('volMaster') * Sound.level('volMusic'))); },
+    fileVolume() { const st = Music.style(Music._track); return Math.max(0, Math.min(1, (st && st.vol || 1) * Sound.level('volMaster') * Sound.level('volMusic'))); },
     /** Play a recorded track (looping) instead of the sequencer. Returns true when handled. */
     _startFile(st) {
       let a = Music._audios[st.file];
@@ -1006,7 +1010,7 @@
 
     /** Build the piece for a style: an array of steps (16 per bar), each { kick, snare, hat, bass, pad, lead, leadLen }. */
     compose(id) {
-      const st = Music.STYLES[id]; if (!st) return null;
+      const st = Music.style(id); if (!st) return null;
       const rng = Rand.seeded(st.seed * 7919 + 1);
       const scale = SCALES[st.mode];
       const tone = (deg, oct) => st.root + 12 * (oct || 0) + scale[((deg - 1) % 7 + 7) % 7] + 12 * Math.floor((deg - 1) / 7);
@@ -1139,7 +1143,7 @@
     },
     start() {
       if (!Music._track) return;
-      const st = Music.STYLES[Music._track];
+      const st = Music.style(Music._track);
       if (st && st.file && !Music._broken[st.file]) { if (Music._timer) Music.stop(); Music._startFile(st); return; }
       if (Music._audio && !Music._audio.paused) Music._audio.pause();
       if (Music._timer) return;
@@ -1148,8 +1152,9 @@
         if (!Music._armed) { Music._armed = true; const go = () => { Music._armed = false; if (Music._track && Music.enabled()) Music.start(); }; ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, go, { once: true, passive: true })); }
         return;
       }
-      const song = Music._song && Music._song.id === Music._track ? Music._song : Object.assign(Music.compose(Music._track), { id: Music._track });
-      if (!song) return;
+      const composed = Music._song && Music._song.id === Music._track ? Music._song : Music.compose(Music._track);
+      if (!composed) return;
+      const song = Object.assign(composed, { id: Music._track });
       Music._song = song;
       const bus = Music._bus_(ctx);
       const beat = 60 / song.bpm, stepDur = beat / 4;
@@ -1561,7 +1566,7 @@
         page.appendChild(UI.gameDock(page));
         root.appendChild(page);
         Router._current = { game, root: mountEl };
-        Music.want(game.id);
+        try { Music.want(game.id); } catch (e) { console.error('Music failed to start', e); }
         try { game.mount(mountEl, Router.ctx()); }
         catch (e) { console.error('Game mount failed', e); mountEl.appendChild(UI.h('div.card', null, UI.h('h3', null, 'This game hit an error'), UI.h('p.muted', null, String(e && e.message || e)), UI.h('a.btn', { href: '#/' }, '← Back home'))); }
         return;
@@ -1569,7 +1574,7 @@
       const pageDef = Pages.get(r.page) || Pages.get('home');
       document.title = (r.page === 'home' ? 'Spanish Vocab' : Text.cap(r.page) + ' · Spanish Vocab');
       Router._current = { page: pageDef, pageId: Pages.get(r.page) ? r.page : 'home' };
-      Music.want(Router._current.pageId === 'home' ? 'home' : 'site');
+      try { Music.want(Router._current.pageId === 'home' ? 'home' : 'site'); } catch (e) { console.error('Music failed to start', e); }
       try { pageDef.mount(root, Router.ctx(), r); }
       catch (e) { console.error('Page render failed', e); root.appendChild(UI.h('div.page.container', null, UI.h('h2', null, 'Something went wrong'), UI.h('p.muted', null, String(e && e.message || e)))); }
     },

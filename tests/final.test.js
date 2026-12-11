@@ -262,6 +262,18 @@ async function desktop() {
   const banner = await page.textContent('.exam-card');
   assert(banner.includes('Best 41 / 41') && banner.includes('2 attempts') && banner.includes('Take it again'), 'home banner shows the best: ' + banner.replace(/\s+/g, ' '));
 
+  // ---- With music on (the default for a real visitor), the quiz page must still render: from the banner and on a direct load ----
+  await page.evaluate(() => PQ.Settings.set('music', true));
+  await page.click('.exam-card');
+  await page.waitForSelector('.g-final-start', { timeout: 3000 }).catch(() => { throw new Error('ASSERT: quiz page renders with music on (banner click)'); });
+  assert((await page.evaluate(() => PQ.Music.style('final') === PQ.Music.STYLES.final && !!PQ.Music.STYLES.final.file)), 'the quiz has its own music style');
+  await page.goto(SITE + '#/'); await page.waitForSelector('.exam-card');
+  await page.evaluate(() => { location.hash = '#/play/final'; });
+  await page.waitForSelector('.g-final-start', { timeout: 3000 }).catch(() => { throw new Error('ASSERT: quiz page renders with music on (direct hash load)'); });
+  assert((await page.evaluate(() => PQ.Music.style('no-such-page') === PQ.Music.STYLES.site)), 'an unknown page falls back to the site music');
+  await page.evaluate(() => PQ.Settings.set('music', false));
+  await page.goto(SITE + '#/'); await page.waitForSelector('.exam-card');
+
   // ---- Unmount leaves nothing behind ----
   assert(await page.evaluate(() => !PQ.debug.final.mounted && !document.querySelector('.g-final')), 'unmounted cleanly');
   await page.keyboard.press('Escape');
