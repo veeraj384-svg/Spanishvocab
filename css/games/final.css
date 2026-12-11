@@ -49,7 +49,7 @@
 /* Topbar actions (Home / Quit) are real targets on every pointer type. */
 .g-final .game-topbar .btn-sm { min-height: 40px; }
 
-/* ---------- Round screen ---------- */
+/* ---------- Round screen: the paper ---------- */
 .g-final-chip {
   display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 4px 10px; border-radius: 999px;
   background: var(--surface-2); border: 1px solid var(--border); color: var(--accent);
@@ -62,21 +62,42 @@
 .g-final-hud .hud-item .label { margin: 0; }
 .g-final-hud .val { display: inline-block; min-width: 2ch; }
 .g-final-hud-ok .val { color: var(--c-mint); }
-.g-final-hud-slip .val { color: var(--c-amber); }
 .g-final-hud-bad .val { color: var(--c-rose); }
 .g-final-bump { animation: g-final-bump 0.5s var(--ease-bounce); }
 
-.g-final-stage { position: relative; padding: var(--sp-8); overflow: hidden; }
-.g-final-stage::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); opacity: 0.6; }
-.g-final-stage::after {
-  content: ''; position: absolute; width: 420px; height: 420px; right: -160px; bottom: -220px; border-radius: 50%;
-  background: var(--accent); opacity: 0.08; filter: blur(80px); pointer-events: none;
+.g-final-paper { position: relative; padding: var(--sp-6) var(--sp-6) var(--sp-5); overflow: hidden; }
+.g-final-paper::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); opacity: 0.6; }
+.g-final-paper-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: var(--sp-4); }
+.g-final-paper-head h3 { margin: 0; }
+.g-final-qs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.g-final-q {
+  display: grid; grid-template-columns: 2.6ch minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 12px 16px;
+  padding: 8px 12px 8px 10px; border-radius: 12px; border: 1px solid transparent; border-left: 3px solid var(--border);
+  transition: background var(--t-fast), border-color var(--t-fast);
 }
-.g-final-mount { position: relative; z-index: 1; }
-.g-final-mount .quiz { animation: g-final-slide var(--t-slow) var(--ease) both; }
-.g-final-mount .quiz-prompt { font-size: clamp(1.6rem, 3.6vw, 2.4rem); }
-.g-final-mount .quiz-kind { color: var(--accent); }
-.g-final-mount .quiz-actions .btn-primary { min-width: 120px; }
+.g-final-q:nth-child(odd) { background: rgba(255,255,255,0.025); }
+.g-final-q.is-filled { border-left-color: var(--accent); }
+.g-final-q.is-active { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.g-final-q-n { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); text-align: right; }
+.g-final-q-prompt { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; line-height: 1.25; cursor: text; min-width: 0; overflow-wrap: anywhere; }
+.g-final-q-sub { font-family: var(--font-body); font-weight: 500; font-size: 0.8rem; color: var(--text-2); }
+.g-final-q-answer { min-width: 0; }
+.g-final-input { width: 100%; font-size: 1.05rem; padding: 10px 14px; font-family: var(--font-display); font-weight: 600; }
+
+/* The sticky bar at the foot of the paper: accent keys, the count, and the one Submit button. */
+.g-final-submitbar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap;
+  margin-top: var(--sp-2); padding: 12px 16px; border-radius: var(--r-md);
+  background: rgba(6, 10, 22, 0.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-md);
+}
+.g-final-keys { margin: 0; justify-content: flex-start; }
+.g-final-submit-side { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+.g-final-count { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; color: var(--text-2); white-space: nowrap; }
+.g-final-submit { min-width: 190px; transition: box-shadow var(--t-med), transform var(--t-fast); }
+.g-final-submit.is-ready { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow-md); }
+/* lift the floating game dock above the bar while the paper is open */
+body.g-final-paper-open .game-dock { bottom: calc(var(--g-final-bar, 72px) + 24px); }
 
 /* ---------- End screen ---------- */
 .g-final-end { position: relative; overflow: hidden; }
@@ -110,6 +131,7 @@
 .g-final-miss-es { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; letter-spacing: 0.01em; overflow-wrap: anywhere; }
 .g-final-miss-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .g-final-miss-typed s { color: var(--c-rose); text-decoration-thickness: 2px; }
+.g-final-miss-typed .diff { font-size: 1rem; letter-spacing: 0.02em; }
 .g-final-miss-tag {
   font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 3px 9px; border-radius: 999px;
   background: rgba(239,59,77,0.15); color: var(--c-rose); border: 1px solid rgba(239,59,77,0.4); white-space: nowrap;
@@ -161,7 +183,15 @@
   .g-final-attempt { grid-template-columns: 56px 64px 1fr; }
   .g-final-attempt > :last-child { grid-column: 1 / -1; }
   .g-final-hud { gap: var(--sp-3) var(--sp-4); padding: 10px 12px; }
-  .g-final-stage { padding: var(--sp-5) var(--sp-4); }
+  .g-final-paper { padding: var(--sp-4) var(--sp-3); }
+  .g-final-q { grid-template-columns: 2.4ch minmax(0, 1fr); gap: 4px 10px; padding: 8px 8px 10px 8px; }
+  .g-final-q-answer { grid-column: 1 / -1; }
+  .g-final-q-prompt { font-size: 1rem; }
+  .g-final-input { font-size: 16px; } /* 16px stops iOS zooming into the box */
+  .g-final-submitbar { padding: 10px 12px; gap: 8px 12px; border-radius: var(--r-md) var(--r-md) 0 0; margin-left: calc(-1 * var(--sp-1)); margin-right: calc(-1 * var(--sp-1)); }
+  .g-final-keys { width: 100%; justify-content: center; }
+  .g-final-submit-side { width: 100%; justify-content: space-between; margin-left: 0; }
+  .g-final-submit { min-width: 0; flex: 1 1 auto; }
   .g-final-result { justify-content: center; text-align: center; }
   .g-final-result-score { align-items: center; }
   .g-final-bigscore { justify-content: center; }
@@ -176,6 +206,5 @@
   .g-final-groups .chip { min-height: 36px; }
 }
 
-/* The round fills the viewport under the top bar; bigger type on big screens */
-.g-final-stage { min-height: max(400px, calc(100vh - 250px)); display: flex; flex-direction: column; justify-content: center; }
-@media (min-width: 900px) and (min-height: 760px) { .g-final-stage .quiz-prompt { font-size: clamp(2rem, 3.4vw, 3rem); } .g-final-stage .input { font-size: 1.5rem; } }
+/* Room under the paper so the last rows scroll clear of the sticky bar and the dock */
+.g-final-round { padding-bottom: 24px; }

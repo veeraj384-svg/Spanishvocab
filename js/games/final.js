@@ -1,24 +1,25 @@
 /* ============================================================
    SPANISH VOCAB — Final Quiz  (game id: 'final')
-   The whole sheet in one sitting: every word once, typed from the
-   English with every accent in place. No multiple choice, no accent
-   tiles, no hints. Your group filter does not apply here.
+   The whole sheet as one test paper: every word once, all on one
+   page, typed from the English with every accent in place, and a
+   single Submit button that grades everything in one go. No multiple
+   choice, no accent tiles, no hints. Your group filter does not apply.
 
    Rounds
      quiz      all words, once each, shuffled (or in sheet order).
                Recorded as an attempt: best / last / history.
      practice  only the words missed in the attempt just finished,
-               typed again. Not recorded as an attempt.
+               on the same kind of paper. Not recorded as an attempt.
 
    Result     correct out of total. An accent slip (letters right,
-              accents wrong) is counted separately from a wrong or
-              skipped answer, but neither is a mark.
+              accents wrong) is counted apart from a wrong or blank
+              answer, but neither is a mark.
    ============================================================ */
 (function () {
   'use strict';
 
   const PQ = window.PQ;
-  const { Vocab, Text, Progress, Quiz, QuizUI, UI, Sound, Speech, Store, Rand } = PQ;
+  const { Vocab, Text, Progress, Quiz, UI, Sound, Speech, Store, Rand } = PQ;
   const h = UI.h;
 
   const ID = 'final';
@@ -26,10 +27,11 @@
   const HISTORY_MAX = 8;            // attempts kept for the start screen
   const BONUS = [[1, 60], [0.9, 30], [0.75, 15]]; // completion XP by accuracy (first match wins)
   const ACCENT = 'var(--c-lav)';
+  const ACCENT_KEYS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü'];
+  const BODY_CLASS = 'g-final-paper-open'; // lifts the floating game dock above the sticky Submit bar
 
   let view = null;
   let state = null;
-  let ctl = null;
   let els = {};
 
   /* ---------- tiny helpers ---------- */
@@ -46,6 +48,7 @@
   function stats() { return Progress.gameStats(ID); }
   /** "38 / 41" for a stored attempt, or a dash. */
   function fmtScore(correct, outOf) { return correct == null ? '—' : correct + ' / ' + (outOf || total()); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
   function later(fn, ms) {
     const id = setTimeout(() => { if (!view) return; view.timeouts.delete(id); fn(); }, ms);
@@ -65,9 +68,9 @@
     return () => { cancelAnimationFrame(id); view.rafs.delete(id); };
   }
   function onDoc(type, fn) { document.addEventListener(type, fn); view.docListeners.push([type, fn]); }
+  function onWin(type, fn) { window.addEventListener(type, fn); view.winListeners.push([type, fn]); }
   function replayClass(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
-  function destroyCtl() { if (ctl) { try { ctl.destroy(); } catch (e) { /* already gone */ } ctl = null; } }
   function closeModal() { if (view && view.modal) { const m = view.modal; view.modal = null; m.close(); } }
   function cancelPending() {
     if (!view) return;
@@ -75,15 +78,13 @@
     view.rafs.forEach(cancelAnimationFrame); view.rafs.clear();
     els.endTween = null;
   }
-  /** Keyboard back on the live question after a dialog: the input while open, Continue once graded. */
-  function refocusQuestion() {
-    if (!view || !state || state.screen !== 'round' || view.modal || !els.mount) return;
-    const target = ctl && !ctl.answered ? els.mount.querySelector('input:not(:disabled)') : els.mount.querySelector('.quiz-actions .btn-primary');
-    if (target && document.activeElement !== target) { try { target.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  function paperOpen(on) {
+    document.body.classList.toggle(BODY_CLASS, !!on);
+    if (!on) document.body.style.removeProperty('--g-final-bar');
   }
   function stopTimer() { if (view && view.timerId) { clearInterval(view.timerId); view.timerId = null; } }
   function startTimer() { stopTimer(); view.timerId = setInterval(updateTimer, 500); updateTimer(); }
-  /** Seconds in the round, excluding time in a hidden tab. */
+  /** Seconds on the paper, excluding time in a hidden tab. */
   function elapsedSec() {
     if (!state || !state.t0) return 0;
     const now = state.pausedAt == null ? performance.now() : state.pausedAt;
@@ -95,10 +96,11 @@
     if (document.hidden) { if (state.pausedAt == null) state.pausedAt = performance.now(); }
     else if (state.pausedAt != null) { state.paused += performance.now() - state.pausedAt; state.pausedAt = null; }
   }
-  /** Esc asks to leave a round. */
+  /** Esc asks to leave the paper; Ctrl/Cmd+Enter hands it in. */
   function onDocKey(e) {
-    if (!state || view.modal || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (state.screen === 'round' && e.key === 'Escape') { e.preventDefault(); confirmQuit(); }
+    if (!state || view.modal || state.screen !== 'round') return;
+    if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); confirmQuit(); }
+    else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); attemptSubmit(); }
   }
 
   /* ------------------------------------------------------------
@@ -118,69 +120,56 @@
   function startRound(kind, opts) {
     if (!view) return;
     opts = opts || {};
-    closeModal(); destroyCtl(); stopTimer(); cancelPending();
+    closeModal(); stopTimer(); cancelPending();
     const built = buildQueue(kind, opts);
-    const queue = built.queue;
-    kind = built.kind;
+    // Typed only. gender: null → a word with two forms accepts either, instead of demanding one of them.
+    const rows = built.queue.map((entry, i) => ({ n: i + 1, entry, q: Quiz.typed(entry, { gender: null }), input: null }));
     state = {
-      screen: 'round', kind, opts: Object.assign({}, opts), queue, total: queue.length,
-      index: 0, answers: [], current: null,
-      correct: 0, slips: 0, wrong: 0, skipped: 0, xp: 0,
+      screen: 'round', kind: built.kind, opts: Object.assign({}, opts), rows, total: rows.length,
+      answers: [], correct: 0, slips: 0, wrong: 0, blank: 0, xp: 0,
       t0: performance.now(), paused: 0, pausedAt: null,
-      token: {},
     };
     renderRound();
     startTimer();
-    askNext();
   }
 
-  function askNext() {
-    const entry = state.queue[state.index] || null;
-    if (!entry) { endRound('complete'); return; }
-    state.index++;
-    askQuestion(entry);
+  /** Rows whose answer box is still empty. */
+  function blankRows() { return state.rows.filter((r) => !Text.normalize(r.input ? r.input.value : '')); }
+
+  function attemptSubmit(force) {
+    if (!state || state.screen !== 'round' || view.modal) return;
+    const blanks = blankRows();
+    if (blanks.length && !force) { confirmBlanks(blanks); return; }
+    gradePaper();
   }
 
-  function askQuestion(entry) {
-    destroyCtl();
-    // Typed only. gender: null → a word with two forms accepts either, instead of demanding one of them.
-    const q = Quiz.typed(entry, { gender: null });
-    const token = state.token;
-    state.current = { entry, q };
-    ctl = QuizUI.ask(q, {
-      mount: els.mount,
-      allowHint: false,
-      allowSkip: true,
-      focus: true,
-      onAnswer: (res) => { if (state && state.token === token) onAnswer(res); },
-      onResult: () => { if (state && state.token === token) onResult(); },
+  /** Grade every row at once, record each word, then show the results. */
+  function gradePaper() {
+    const s = state;
+    let levelUp = 0;
+    s.answers = s.rows.map((r) => {
+      const typed = r.input ? r.input.value : '';
+      const res = Text.check(typed, r.q.accepted, r.q.canonical);
+      const blank = res.status === 'empty';
+      const status = blank ? 'wrong' : res.status;
+      const rec = Progress.record(r.entry.id, status);
+      if (rec.levelUp) levelUp = rec.level;
+      if (status === 'correct') s.correct++;
+      else if (status === 'accent') s.slips++;
+      else if (blank) s.blank++;
+      else s.wrong++;
+      s.xp += rec.xp || 0;
+      return { n: r.n, id: r.entry.id, entry: r.entry, status, skipped: blank, input: blank ? '' : (res.input != null ? res.input : typed), expected: res.expected || r.q.canonical, xp: rec.xp || 0 };
     });
-    updateProgress();
+    if (levelUp) later(() => { Sound.play('levelup'); UI.toast('Level ' + levelUp + ' reached', 'ok'); }, 900);
+    endRound('complete');
   }
-
-  function onAnswer(res) {
-    const cur = state.current;
-    if (!cur) return;
-    state.answers.push({
-      n: state.index, id: cur.entry.id, entry: cur.entry, status: res.status, skipped: !!res.skipped,
-      input: res.input, expected: res.expected || cur.q.canonical, xp: res.xp || 0, elapsed: res.elapsed || 0,
-    });
-    state.xp += res.xp || 0;
-    if (res.status === 'correct') { state.correct++; later(() => Sound.play('coin'), 180); }
-    else if (res.status === 'accent') state.slips++;
-    else if (res.skipped) state.skipped++;
-    else state.wrong++;
-    updateHud(res.status);
-    updateProgress();
-  }
-
-  function onResult() { askNext(); }
 
   /* ------------------------------------------------------------
      Round end
      ------------------------------------------------------------ */
   function endRound(reason) {
-    destroyCtl(); stopTimer(); closeModal(); cancelPending();
+    stopTimer(); closeModal(); cancelPending();
     const s = state;
     s.screen = 'end';
     s.reason = reason;
@@ -190,12 +179,11 @@
     s.recorded = false; s.newBest = false; s.bonusXp = 0;
 
     if (s.kind === 'quiz' && s.answers.length === s.total && s.total > 0) {
-      // Completion bonus (the per-answer XP is already recorded by the widget).
       const b = BONUS.find(([min]) => s.accuracy >= min);
       s.bonusXp = b ? b[1] : 0;
       if (s.bonusXp) { Progress.addXp(s.bonusXp); s.xp += s.bonusXp; }
       const prev = stats();
-      const attempt = { at: Date.now(), correct: s.correct, total: s.total, slips: s.slips, wrong: s.wrong, skipped: s.skipped, time: Math.round(s.time) };
+      const attempt = { at: Date.now(), correct: s.correct, total: s.total, slips: s.slips, wrong: s.wrong, skipped: s.blank, time: Math.round(s.time) };
       const history = [attempt].concat(prev.history || []).slice(0, HISTORY_MAX);
       s.newBest = Progress.setBest(ID, s.correct, { last: attempt, history, outOf: s.total }, { bestAt: attempt.at, bestTime: attempt.time });
       s.recorded = true;
@@ -208,24 +196,31 @@
     if (s.newBest && s.recorded && stats().plays > 1) later(() => UI.toast('New best result', 'ok'), 700);
   }
 
+  function confirmBlanks(blanks) {
+    const first = blanks[0];
+    const content = h('div.stack', null,
+      h('p.text-2', { style: { margin: 0 } }, plural(blanks.length, 'answer is', 'answers are') + ' still blank. Submit anyway? A blank answer counts as missed.'),
+      h('div.row', null,
+        h('button.btn.btn-primary.g-final-submit-anyway', { type: 'button', onclick: () => { closeModal(); attemptSubmit(true); } }, 'Submit anyway'),
+        h('button.btn.btn-outline.g-final-fill', { type: 'button', onclick: () => { closeModal(); focusRow(first, true); } }, 'Fill them in')));
+    view.modal = UI.modal({
+      title: plural(blanks.length, 'blank answer', 'blank answers'), content, closable: true,
+      onClose: () => { if (view) view.modal = null; },
+    });
+  }
+
   function confirmQuit() {
     if (!state || state.screen !== 'round' || view.modal) return;
     const s = state;
-    const done = s.answers.length >= s.total;
+    const filled = s.total - blankRows().length;
     const content = h('div.stack', null,
-      h('p.text-2', { style: { margin: 0 } }, done
-        ? 'Every answer is in. See the results?'
-        : s.kind === 'quiz'
-          ? (s.answers.length ? s.answers.length + ' of ' + s.total + ' answered. ' : '') + 'If you leave now this attempt is not recorded; what you have typed still counts toward your word progress.'
-          : 'Stop practising? Your answers so far still count toward your word progress.'),
+      h('p.text-2', { style: { margin: 0 } }, (filled ? filled + ' of ' + s.total + ' answered. ' : '') + 'Nothing is graded until you submit: leaving now discards these answers' + (s.kind === 'quiz' ? ' and records no attempt.' : '.')),
       h('div.row', null,
-        done ? h('button.btn.btn-mint', { type: 'button', onclick: () => { closeModal(); endRound('complete'); } }, '🏁 See results')
-          : h('button.btn.btn-primary', { type: 'button', onclick: closeModal }, 'Keep going'),
-        done ? h('button.btn.btn-ghost', { type: 'button', onclick: closeModal }, 'Not yet')
-          : h('button.btn.btn-outline.g-final-leave', { type: 'button', onclick: () => { closeModal(); showStart(); } }, s.kind === 'quiz' ? 'Leave the quiz' : 'Stop practising')));
+        h('button.btn.btn-primary', { type: 'button', onclick: closeModal }, 'Keep going'),
+        h('button.btn.btn-outline.g-final-leave', { type: 'button', onclick: () => { closeModal(); showStart(); } }, s.kind === 'quiz' ? 'Leave the quiz' : 'Stop practising')));
     view.modal = UI.modal({
-      title: done ? 'All done' : s.kind === 'quiz' ? 'Leave the quiz?' : 'Stop practising?', content, closable: true,
-      onClose: () => { if (!view) return; view.modal = null; refocusQuestion(); later(refocusQuestion, 40); },
+      title: s.kind === 'quiz' ? 'Leave the quiz?' : 'Stop practising?', content, closable: true,
+      onClose: () => { if (view) view.modal = null; },
     });
   }
 
@@ -239,7 +234,7 @@
   }
 
   function showStart() {
-    destroyCtl(); stopTimer(); closeModal(); cancelPending();
+    stopTimer(); closeModal(); cancelPending(); paperOpen(false);
     state = { screen: 'start' };
     els = {};
     const p = prefs();
@@ -257,8 +252,8 @@
     shell.appendChild(h('div.card.card-glass.g-final-hero', null,
       h('div.g-final-hero-text', null,
         h('div.eyebrow', null, 'The whole sheet'),
-        h('h2', null, 'All ' + n + ' words, ', h('span.grad-text', null, 'typed out')),
-        h('p.text-2', null, 'Every word on the sheet once, from the English. Type the Spanish with its accents. No multiple choice, no hints: your spelling alone.')),
+        h('h2', null, 'All ' + n + ' words, ', h('span.grad-text', null, 'on one page')),
+        h('p.text-2', null, 'Every word on the sheet once, from the English. Type the Spanish with its accents, then hand the whole paper in with one Submit. No multiple choice, no hints: your spelling alone.')),
       h('div.g-final-hero-stats', null,
         stat(st.plays ? fmtScore(st.best, st.outOf) : '—', 'Best'),
         stat(String(st.plays || 0), st.plays === 1 ? 'Attempt' : 'Attempts'),
@@ -274,9 +269,9 @@
     shell.appendChild(h('div.card.g-final-rules', null,
       h('div.eyebrow', null, 'What to expect'),
       h('ul.g-final-rulelist', null,
-        h('li', null, h('span.g-final-rule-icon', { 'aria-hidden': 'true' }, '✍️'), h('span', null, h('b', null, 'Typed only.'), ' No multiple choice, no accent tiles, no hints. A “Don’t know” button skips a word and counts it as missed.')),
-        h('li', null, h('span.g-final-rule-icon', { 'aria-hidden': 'true' }, '📋'), h('span', null, h('b', null, n + ' questions, every word once.'), ' All six groups are in, whatever your group filter on the home page says.')),
-        h('li', null, h('span.g-final-rule-icon', { 'aria-hidden': 'true' }, '´'), h('span', null, h('b', null, 'Accents count.'), ' The right letters with the wrong accents are an accent slip, not a mark. Type a vowel or n, then press ', h('span.kbd', null, '`'), ' for its accent.'))),
+        h('li', null, h('span.g-final-rule-icon', { 'aria-hidden': 'true' }, '📋'), h('span', null, h('b', null, n + ' questions on one page.'), ' Every word once, all six groups, whatever your group filter on the home page says. One Submit button at the bottom grades the whole paper; a blank answer counts as missed.')),
+        h('li', null, h('span.g-final-rule-icon', { 'aria-hidden': 'true' }, '✍️'), h('span', null, h('b', null, 'Typed only.'), ' No multiple choice, no accent tiles, no hints. Nothing is marked until you submit, so you can go back and change any answer.')),
+        h('li', null, h('span.g-final-rule-icon', { 'aria-hidden': 'true' }, '´'), h('span', null, h('b', null, 'Accents count.'), ' The right letters with the wrong accents are an accent slip, not a mark. Type a vowel or n, then press ', h('span.kbd', null, '`'), ' for its accent, or use the accent keys at the bottom of the page.'))),
       groups));
 
     // Options + start
@@ -295,7 +290,7 @@
           h('span.g-final-attempt-date.small.muted', null, fmtDate(a.at)),
           h('span.g-final-attempt-score', null, h('b', null, String(a.correct)), ' / ' + a.total),
           h('span.bar.g-final-attempt-bar', { 'aria-hidden': 'true' }, h('span.bar-fill', { style: { width: pct(frac) + '%' } })),
-          h('span.small.text-2', null, pct(frac) + '%' + (a.slips ? ' · ' + a.slips + (a.slips === 1 ? ' accent slip' : ' accent slips') : '') + ' · ' + UI.fmtTime(a.time))));
+          h('span.small.text-2', null, pct(frac) + '%' + (a.slips ? ' · ' + plural(a.slips, 'accent slip', 'accent slips') : '') + ' · ' + UI.fmtTime(a.time))));
       });
       shell.appendChild(h('div.card.g-final-past', null, h('div.eyebrow', null, 'Previous attempts'), list));
     }
@@ -304,66 +299,141 @@
     later(() => { try { els.startBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
   }
 
+  /* ---------- the paper ---------- */
+  function focusRow(row, center) {
+    if (!row || !row.input) return;
+    try { row.input.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    try { row.input.scrollIntoView({ block: center ? 'center' : 'nearest', behavior: 'smooth' }); } catch (e) { /* ignore */ }
+  }
+  /** The input the shared accent keys write into: the last one focused, else the first blank, else the first. */
+  function targetInput() {
+    if (els.active && document.contains(els.active)) return els.active;
+    const blank = blankRows()[0];
+    return (blank || state.rows[0]).input;
+  }
+  /** The backtick / acute toggle on the letter before the caret (the same trick as the other typing games). */
+  function onPaperKey(e) {
+    const input = e.target;
+    if (!input || !input.classList || !input.classList.contains('g-final-input')) return;
+    if (e.key === '`' || e.key === '´') {
+      const pos = input.selectionStart == null ? input.value.length : input.selectionStart;
+      if (pos > 0 && input.selectionStart === input.selectionEnd) {
+        const ch = input.value[pos - 1];
+        const t = Text.toggleAccent(ch);
+        if (t !== ch) {
+          e.preventDefault();
+          input.value = input.value.slice(0, pos - 1) + t + input.value.slice(pos);
+          try { input.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+      }
+      if (e.key === '`') e.preventDefault(); // never type a stray backtick
+    } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
+      // Enter moves down the paper (the next box, else the first blank one, else Submit); it never hands the paper in by accident.
+      e.preventDefault();
+      const i = state.rows.findIndex((r) => r.input === input);
+      const next = state.rows[i + 1] || blankRows()[0];
+      if (next) focusRow(next); else { try { els.submit.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+    }
+  }
+  function onPaperInput(e) {
+    const input = e.target;
+    if (!input || !input.classList || !input.classList.contains('g-final-input')) return;
+    const row = state.rows.find((r) => r.input === input);
+    if (row) row.li.classList.toggle('is-filled', !!Text.normalize(input.value));
+    updateProgress();
+  }
+  function measureBar() {
+    if (!els.submitBar) return;
+    const hgt = Math.ceil(els.submitBar.getBoundingClientRect().height);
+    if (hgt) document.body.style.setProperty('--g-final-bar', hgt + 'px');
+  }
+
   function renderRound() {
     const s = state;
     UI.clear(view.root);
     els = {};
     const shell = h('div.game-shell.g-final.g-final-round');
     shell.style.setProperty('--accent', ACCENT);
-    const chip = h('span.g-final-chip', null, s.kind === 'quiz' ? 'All ' + s.total + ' words' : 'Practice · ' + s.total + (s.total === 1 ? ' word' : ' words'));
+    const chip = h('span.g-final-chip', null, s.kind === 'quiz' ? 'All ' + s.total + ' words' : 'Practice · ' + plural(s.total, 'word', 'words'));
     shell.appendChild(topbar(h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'Leave (Esc)', onclick: confirmQuit }, '✕ Quit'), chip));
 
     els.progLabel = h('span.g-final-progress-label');
     els.progRight = h('span.muted');
     els.bar = h('div.bar-fill');
-    els.barWrap = h('div.bar.bar-mint', { role: 'progressbar', 'aria-label': 'Quiz progress', 'aria-valuemin': '0', 'aria-valuemax': String(s.total) }, els.bar);
+    els.barWrap = h('div.bar.bar-mint', { role: 'progressbar', 'aria-label': 'Answers filled in', 'aria-valuemin': '0', 'aria-valuemax': String(s.total) }, els.bar);
     shell.appendChild(h('div.g-final-progress', null, h('div.g-final-progress-head.small', null, els.progLabel, els.progRight), els.barWrap));
 
-    els.correct = h('span.val', null, '0');
-    els.slips = h('span.val', null, '0');
-    els.missed = h('span.val', null, '0');
+    els.filled = h('span.val', null, '0');
+    els.blank = h('span.val', null, String(s.total));
     els.time = h('span.val.mono', null, '0:00');
     shell.appendChild(h('div.hud.g-final-hud', null,
-      h('div.hud-item.g-final-hud-ok', null, h('span.label', null, 'Correct'), els.correct),
-      h('div.hud-item.g-final-hud-slip', { title: 'Right letters, wrong accents' }, h('span.label', null, 'Accent slips'), els.slips),
-      h('div.hud-item.g-final-hud-bad', null, h('span.label', null, 'Missed'), els.missed),
+      h('div.hud-item.g-final-hud-ok', null, h('span.label', null, 'Answered'), els.filled),
+      h('div.hud-item.g-final-hud-bad', null, h('span.label', null, 'Blank'), els.blank),
       h('div.hud-spacer'),
       h('div.hud-item', null, h('span.label', null, 'Time'), els.time)));
 
-    els.mount = h('div.g-final-mount');
-    els.mount.addEventListener('click', () => {
-      if (!ctl || ctl.answered) return;
-      const input = els.mount.querySelector('input:not(:disabled)');
-      if (input && document.activeElement !== input) { try { input.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    // The paper: one numbered row per word, an answer box each
+    const list = h('ol.g-final-qs', { 'aria-label': 'Questions' });
+    s.rows.forEach((r) => {
+      r.input = h('input.input.g-final-input', { type: 'text', placeholder: 'Spanish…', 'aria-label': 'Answer ' + r.n + ': ' + r.q.prompt, enterkeyhint: 'next', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, lang: 'es', dataset: { id: r.entry.id } });
+      r.input.addEventListener('focus', () => { els.active = r.input; r.li.classList.add('is-active'); });
+      r.input.addEventListener('blur', () => { r.li.classList.remove('is-active'); });
+      r.li = h('li.g-final-q', { dataset: { id: r.entry.id, n: String(r.n) } },
+        h('span.g-final-q-n', { 'aria-hidden': 'true' }, String(r.n)),
+        h('label.g-final-q-prompt', { for: 'g-final-a-' + r.n }, r.q.prompt, r.q.sub ? h('span.g-final-q-sub', null, r.q.sub) : null),
+        h('div.g-final-q-answer', null, r.input));
+      r.input.id = 'g-final-a-' + r.n;
+      list.appendChild(r.li);
     });
-    els.stage = h('div.card.card-glass.g-final-stage', null, els.mount);
-    shell.appendChild(els.stage);
-    view.root.appendChild(shell);
-    updateHud();
-  }
+    els.paper = h('div.card.card-glass.g-final-paper', null,
+      h('div.g-final-paper-head', null,
+        h('div', null, h('div.eyebrow', null, s.kind === 'quiz' ? 'Test paper' : 'Practice paper'), h('h3', null, 'Write the Spanish for each one')),
+        h('div.small.muted', null, 'Enter moves to the next box · ', h('span.kbd', null, '`'), ' adds an accent')),
+      list);
+    els.paper.addEventListener('keydown', onPaperKey);
+    els.paper.addEventListener('input', onPaperInput);
+    shell.appendChild(els.paper);
 
-  function updateHud(status) {
-    const s = state;
-    if (!els.correct || s.screen !== 'round') return;
-    els.correct.textContent = String(s.correct);
-    els.slips.textContent = String(s.slips);
-    els.missed.textContent = String(s.wrong + s.skipped);
-    if (status === 'correct') replayClass(els.correct, 'g-final-bump');
-    else if (status === 'accent') replayClass(els.slips, 'g-final-bump');
-    else if (status) replayClass(els.missed, 'g-final-bump');
+    // Sticky bar: shared accent keys, the count, the one Submit button
+    const keys = h('div.accent-bar.g-final-keys', { role: 'toolbar', 'aria-label': 'Spanish characters' });
+    ACCENT_KEYS.forEach((k) => {
+      const b = h('button.accent-key', { type: 'button', tabindex: '-1', 'aria-label': 'insert ' + k }, k);
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the answer box focused
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); UI.insertAtCaret(targetInput(), k); }, { passive: false });
+      b.addEventListener('click', () => UI.insertAtCaret(targetInput(), k));
+      keys.appendChild(b);
+    });
+    els.count = h('span.g-final-count');
+    els.submit = h('button.btn.btn-primary.btn-lg.g-final-submit', { type: 'button', onclick: () => { Sound.play('click'); attemptSubmit(); } }, '✅ Submit all ' + s.total);
+    els.submitBar = h('div.g-final-submitbar', null, keys, h('div.g-final-submit-side', null, els.count, els.submit));
+    shell.appendChild(els.submitBar);
+
+    view.root.appendChild(shell);
+    paperOpen(true);
+    measureBar();
+    window.scrollTo(0, 0);
+    updateProgress();
     updateTimer();
+    // A keyboard user starts in the first box; on a phone the keyboard would otherwise pop up over the paper.
+    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) later(() => focusRow(s.rows[0]), 60);
   }
 
   function updateProgress() {
     const s = state;
-    if (!els.bar) return;
-    const done = s.answers.length;
-    const left = s.total - s.index;
-    els.progLabel.textContent = 'Question ' + Math.min(s.index, s.total) + ' of ' + s.total;
-    els.progRight.textContent = left > 0 ? left + ' to go' : 'last one';
-    els.bar.style.width = Math.round(100 * done / Math.max(1, s.total)) + '%';
-    els.barWrap.setAttribute('aria-valuenow', String(done));
-    els.barWrap.setAttribute('aria-valuetext', done + ' of ' + s.total + ' answered');
+    if (!els.bar || s.screen !== 'round') return;
+    const blank = blankRows().length;
+    const filled = s.total - blank;
+    els.progLabel.textContent = filled + ' of ' + s.total + ' answered';
+    els.progRight.textContent = blank ? plural(blank, 'box', 'boxes') + ' still blank' : 'all filled in';
+    els.bar.style.width = Math.round(100 * filled / Math.max(1, s.total)) + '%';
+    els.barWrap.setAttribute('aria-valuenow', String(filled));
+    els.barWrap.setAttribute('aria-valuetext', filled + ' of ' + s.total + ' answered');
+    if (els.filled.textContent !== String(filled)) { els.filled.textContent = String(filled); replayClass(els.filled, 'g-final-bump'); }
+    els.blank.textContent = String(blank);
+    els.count.textContent = filled + ' / ' + s.total;
+    els.submit.classList.toggle('is-ready', !blank);
   }
 
   function headline(s) {
@@ -379,6 +449,7 @@
     const s = state;
     UI.clear(view.root);
     els = {};
+    paperOpen(false);
     const st = stats();
     const isQuiz = s.kind === 'quiz';
 
@@ -396,7 +467,7 @@
     panel.appendChild(h('div.g-final-result', null,
       h('div.g-final-result-score', null,
         h('div.g-final-bigscore', null, els.big, h('span.g-final-outof', null, ' / ' + s.total)),
-        h('div.small.muted', null, isQuiz ? 'words right, first time' : 'words right'),
+        h('div.small.muted', null, 'words right'),
         badge),
       h('div.g-final-result-ring', null, UI.ring(s.accuracy, pct(s.accuracy) + '%', 128), h('div.small.muted.center', null, 'accuracy'))));
 
@@ -404,7 +475,7 @@
       stat(String(s.correct), 'Correct'),
       stat(String(s.slips), s.slips === 1 ? 'Accent slip' : 'Accent slips'),
       stat(String(s.wrong), 'Wrong'),
-      s.skipped ? stat(String(s.skipped), 'Skipped') : null,
+      s.blank ? stat(String(s.blank), 'Blank') : null,
       stat(UI.fmtTime(s.time), 'Time'),
       stat('+' + fmt(s.xp), s.bonusXp ? 'XP · +' + s.bonusXp + ' bonus' : 'XP earned'),
       isQuiz && st.plays ? stat(fmtScore(st.best, st.outOf), 'Best') : null));
@@ -419,8 +490,10 @@
             h('div.g-final-miss-es', { html: Text.highlightAccents(a.expected) }),
             h('div.g-final-miss-en.small.text-2', null, a.entry.en + (a.entry.note ? ' · ' + a.entry.note : ''))),
           h('div.g-final-miss-side', null,
-            typed ? h('span.g-final-miss-typed.small.muted', null, 'you typed ', h('s', null, typed)) : null,
-            h('span.g-final-miss-tag', null, a.skipped ? 'skipped' : a.status === 'accent' ? 'accent slip' : 'wrong'),
+            typed ? (a.status === 'accent'
+              ? h('span.g-final-miss-typed.small.muted', { html: 'you typed ' + Text.diffHtml(typed, a.expected) })
+              : h('span.g-final-miss-typed.small.muted', null, 'you typed ', h('s', null, typed))) : null,
+            h('span.g-final-miss-tag', null, a.skipped ? 'blank' : a.status === 'accent' ? 'accent slip' : 'wrong'),
             Speech.available() ? h('button.btn.btn-ghost.btn-sm.btn-icon.g-final-say', { type: 'button', title: 'Hear it', 'aria-label': 'Hear ' + a.entry.base, onclick: () => { Speech.say(a.entry.base); } }, '🔊') : null)));
       });
       panel.appendChild(list);
@@ -428,19 +501,19 @@
       panel.appendChild(h('p.g-final-clean', null, '✨ Nothing to revisit — every word was spot on.'));
     }
 
-    // The full answer sheet, in the order asked
+    // The marked paper, in the order asked
     if (s.answers.length) {
       const sheet = h('div.g-final-sheet');
       s.answers.forEach((a) => {
         const typed = typeof a.input === 'string' ? a.input : '';
         sheet.appendChild(h('div.g-final-sheet-row', { dataset: { status: a.status } },
           h('span.g-final-sheet-n.mono.muted', null, String(a.n)),
-          h('span.g-final-sheet-mark', { 'aria-label': a.status === 'correct' ? 'correct' : a.status === 'accent' ? 'accent slip' : a.skipped ? 'skipped' : 'wrong' }, a.status === 'correct' ? '✓' : a.status === 'accent' ? '≈' : '✗'),
+          h('span.g-final-sheet-mark', { 'aria-label': a.status === 'correct' ? 'correct' : a.status === 'accent' ? 'accent slip' : a.skipped ? 'blank' : 'wrong' }, a.status === 'correct' ? '✓' : a.status === 'accent' ? '≈' : '✗'),
           h('span.g-final-sheet-es', { html: Text.highlightAccents(a.expected) }),
           h('span.g-final-sheet-en.small.text-2', null, a.entry.en),
-          a.status !== 'correct' ? h('span.g-final-sheet-typed.small.muted', null, a.skipped ? 'skipped' : typed ? h('s', null, typed) : '') : null));
+          a.status !== 'correct' ? h('span.g-final-sheet-typed.small.muted', null, a.skipped ? 'blank' : typed ? h('s', null, typed) : '') : null));
       });
-      panel.appendChild(h('details.g-final-details', null, h('summary', null, 'All ' + s.answers.length + ' answers, in the order asked'), sheet));
+      panel.appendChild(h('details.g-final-details', null, h('summary', null, 'The marked paper: all ' + s.answers.length + ' answers in order'), sheet));
     }
 
     els.again = h('button.btn' + (s.missed.length ? '.btn-outline' : '.btn-primary') + '.btn-lg.g-final-again', { type: 'button', onclick: () => { Sound.play('click'); startRound('quiz', { shuffle: prefs().shuffle !== false }); } }, isQuiz ? '🎓 Take the quiz again' : '🎓 Take the final quiz');
@@ -450,9 +523,10 @@
       h('button.btn.btn-ghost.btn-lg', { type: 'button', onclick: () => view.ctx.navigate('/') }, 'Home')));
     shell.appendChild(panel);
     view.root.appendChild(shell);
+    window.scrollTo(0, 0);
 
     els.endTween = tween(900, (k) => { if (els.big) els.big.textContent = String(Math.round(s.correct * k)); });
-    // Focus the main action a beat later so a held Enter from the last question cannot restart instantly.
+    // Focus the main action a beat later so a held Enter from the Submit button cannot restart instantly.
     const focusTarget = s.missed.length ? panel.querySelector('.g-final-practice') : els.again;
     later(() => { try { focusTarget.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 600);
   }
@@ -463,24 +537,26 @@
   PQ.Games.register({
     id: ID,
     name: 'Final Quiz',
-    tagline: 'All ' + total() + ' words, typed from the English. No multiple choice.',
+    tagline: 'All ' + total() + ' words on one page, typed from the English. One Submit button, no multiple choice.',
     icon: '🎓',
     accent: ACCENT,
     accent2: '#4da3ff',
     order: 9,
     exam: true, // the home page shows this as the test, not as a game card
     mount(root, ctx) {
-      view = { root, ctx, timeouts: new Set(), rafs: new Set(), docListeners: [], modal: null, timerId: null };
+      view = { root, ctx, timeouts: new Set(), rafs: new Set(), docListeners: [], winListeners: [], modal: null, timerId: null };
       onDoc('keydown', onDocKey);
       onDoc('visibilitychange', onVisibility);
+      onWin('resize', measureBar);
       showStart();
     },
     unmount() {
-      destroyCtl(); stopTimer(); closeModal();
+      stopTimer(); closeModal(); paperOpen(false);
       if (view) {
         view.timeouts.forEach(clearTimeout);
         view.rafs.forEach(cancelAnimationFrame);
         view.docListeners.forEach(([type, fn]) => document.removeEventListener(type, fn));
+        view.winListeners.forEach(([type, fn]) => window.removeEventListener(type, fn));
         UI.clear(view.root);
       }
       view = null; state = null; els = {};
@@ -491,25 +567,22 @@
   PQ.debug = PQ.debug || {};
   PQ.debug[ID] = {
     get state() { return state; },
-    get ctl() { return ctl; },
     get els() { return els; },
     get mounted() { return !!view; },
     prefs,
-    /** start({ shuffle: false }) asks in sheet order; start({ entries: [...] }, 'practice') runs a practice round. */
+    /** start({ shuffle: false }) asks in sheet order; start({ entries: [...] }, 'practice') runs a practice paper. */
     start(opts, kind) { startRound(kind || 'quiz', opts || {}); return state; },
-    /** Replace the current question with a specific word (counts as this question; the word's own slot takes the displaced one). */
-    force(id) {
-      if (!state || state.screen !== 'round') return null;
-      const entry = Vocab.byId(id);
-      if (!entry) return null;
-      const slot = state.index - 1;
-      const own = state.queue.findIndex((e, k) => k >= slot && e.id === entry.id);
-      if (own > slot) state.queue[own] = state.queue[slot];
-      state.queue[slot] = entry;
-      askQuestion(entry);
-      return ctl;
+    /** Write an answer into a word's box (as typing would). */
+    fill(id, value) {
+      const row = state && state.rows ? state.rows.find((r) => r.entry.id === id) : null;
+      if (!row || !row.input) return false;
+      row.input.value = value;
+      row.input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
     },
-    end(reason) { if (state && state.screen === 'round') endRound(reason || 'complete'); },
+    values() { return state && state.rows ? state.rows.map((r) => ({ id: r.entry.id, value: r.input ? r.input.value : '' })) : []; },
+    submit(force) { attemptSubmit(!!force); },
+    end(reason) { if (state && state.screen === 'round') { gradePaper(); } },
     showStart() { if (view) showStart(); },
     elapsed: elapsedSec,
   };
