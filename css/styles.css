@@ -506,3 +506,44 @@ body.in-game .site-header, body.in-game .site-footer { display: none; }
 .vol-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--c-amber); border: 2px solid var(--bg-2); box-shadow: 0 0 0 1px var(--border-strong); cursor: pointer; }
 .vol-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--c-amber); border: 2px solid var(--bg-2); cursor: pointer; }
 .vol-range:focus-visible { outline: 2px solid var(--c-amber); outline-offset: 4px; }
+
+/* ---- Units: the header pill, the picker dialog and the home-page tabs ---- */
+.unit-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+.unit-pill::after { content: '▾'; color: var(--text-2); font-size: 0.8em; }
+.unit-pill:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.unit-pill[hidden] { display: none; }
+.unit-list { display: grid; gap: 10px; }
+.unit-opt { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); color: var(--text); font: inherit; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast), transform var(--t-fast); }
+.unit-opt:hover { border-color: var(--border-strong); background: var(--surface-2); transform: translateY(-1px); }
+.unit-opt.is-active { border-color: var(--c-mint); background: rgba(255,138,43,0.08); }
+.unit-opt-n { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--c-mint); display: grid; place-items: center; color: var(--c-mint); font-family: var(--font-display); font-weight: 700; }
+.unit-opt-text { display: grid; gap: 2px; min-width: 0; }
+.unit-opt-name { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.unit-opt-now { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--c-mint); border: 1px solid rgba(255,138,43,0.4); border-radius: var(--r-pill); padding: 1px 7px; }
+.unit-opt-desc { color: var(--text-2); font-size: 0.92rem; }
+.unit-opt-meta { color: var(--muted); font-size: 0.8rem; }
+.unit-opt-arrow { color: var(--text-2); font-size: 1.1rem; }
+.unit-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: var(--sp-2); }
+.unit-tab { display: grid; gap: 2px; text-align: left; padding: 10px 16px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); color: var(--text-2); font: inherit; cursor: pointer; min-width: 180px; flex: 1 1 220px; max-width: 360px; transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast); }
+.unit-tab:hover { border-color: var(--border-strong); color: var(--text); }
+.unit-tab.is-active { border-color: var(--c-mint); color: var(--text); background: rgba(255,138,43,0.08); cursor: default; }
+.unit-tab-name { font-family: var(--font-display); font-weight: 700; font-size: 1rem; }
+.unit-tab.is-active .unit-tab-name { color: var(--c-mint); }
+.unit-tab-desc { font-size: 0.86rem; }
+.unit-tab-meta { font-size: 0.76rem; color: var(--muted); }
+.unit-pill-short { display: none; }
+@media (max-width: 640px) {
+  /* The header is one row on phones: the pill shrinks to a "U2" badge and the nav links tighten a little */
+  .unit-pill { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-size: 0.72rem; gap: 0; }
+  .unit-pill::after { content: none; }
+  .unit-pill-long { display: none; }
+  .unit-pill-short { display: inline; }
+  .nav a { margin: 0 4px; }
+}
+@media (max-width: 400px) {
+  .nav a { margin: 0 2px; }
+  .unit-tabs { gap: 8px; }
+  .unit-tab { flex: 1 1 140px; min-width: 0; padding: 9px 12px; }
+  .unit-tab-desc { display: none; }
+  .unit-opt { gap: 10px; padding: 12px; }
+}

@@ -205,11 +205,18 @@
      ------------------------------------------------------------ */
   const SETTINGS_KEY = 'pq.settings.v1';
   const DEFAULT_SETTINGS = { cats: null /* null = all */, sound: true, music: true, speech: true, strictArticles: false, volMaster: 1, volSfx: 1, volMusic: 0.2 };
+  // The unit (vocab sheet) this page runs on; js/data.js picked it before this file loaded.
+  const UNIT = window.VOCAB_UNIT || null;
+  const UNIT_SUFFIX = UNIT && UNIT.storage ? '.' + UNIT.storage : '';
   const Settings = {
     _s: Object.assign({}, DEFAULT_SETTINGS, Store.get(SETTINGS_KEY, {})),
-    get(k) { return Settings._s[k]; },
-    set(k, v) { Settings._s[k] = v; Store.set(SETTINGS_KEY, Settings._s); window.dispatchEvent(new CustomEvent('pq:settings', { detail: { key: k, value: v } })); },
-    all() { return Object.assign({}, Settings._s); },
+    // Sound and volume settings are device-wide; the group filter belongs to a unit
+    // ('cats' for Unidad 1, 'cats.u2' for Unidad 2), so switching units never carries it over.
+    _key(k) { return k === 'cats' ? 'cats' + UNIT_SUFFIX : k; },
+    get(k) { const v = Settings._s[Settings._key(k)]; return v === undefined ? DEFAULT_SETTINGS[k] : v; },
+    set(k, v) { Settings._s[Settings._key(k)] = v; Store.set(SETTINGS_KEY, Settings._s); window.dispatchEvent(new CustomEvent('pq:settings', { detail: { key: k, value: v } })); },
+    all() { const a = Object.assign({}, Settings._s); a.cats = Settings.get('cats'); return a; },
+    defaults() { return Object.assign({}, DEFAULT_SETTINGS); },
   };
   PQ.Settings = Settings;
 
@@ -236,13 +243,45 @@
     /** Words that contain at least one accent / ñ (great for accent drills). */
     withAccents(list) { return (list || Vocab.active()).filter((e) => Text.hasAccent(e.base)); },
     meta() { return window.VOCAB_META; },
+    /** The active unit record ({ id, n, es, en, vocab, meta, ... }). */
+    unit() { return window.VOCAB_UNIT || null; },
   };
   PQ.Vocab = Vocab;
 
   /* ------------------------------------------------------------
+     Units — the vocab sheets the site knows (js/units/*.js), one active at a time.
+     Progress and the group filter are kept per unit; sound settings and game
+     preferences are shared. Switching saves the choice and reloads the page.
+     ------------------------------------------------------------ */
+  const Units = {
+    all() { return window.VocabUnits ? window.VocabUnits.all() : []; },
+    get(id) { return window.VocabUnits ? window.VocabUnits.get(id) : null; },
+    active() { return window.VOCAB_UNIT || null; },
+    isActive(id) { return !!(window.VOCAB_UNIT && window.VOCAB_UNIT.id === id); },
+    /** How far a unit has been practised on this device (reads its own progress record, active or not). */
+    summaryOf(unit) {
+      const key = window.VocabUnits ? window.VocabUnits.storageKey('progress.v1', unit) : 'pq.progress.v1';
+      const d = Store.get(key, null) || { words: {}, xp: 0 };
+      const ids = new Set(unit.vocab.map((e) => e.id));
+      let seen = 0, mastered = 0;
+      Object.keys(d.words || {}).forEach((id) => { if (!ids.has(id)) return; const w = d.words[id]; if (w && (w.n || 0) > 0) seen++; if (w && (w.box || 0) >= 5) mastered++; });
+      return { total: unit.vocab.length, seen, mastered, xp: d.xp || 0 };
+    },
+    /** Switch units: remembered for this device, then the page reloads on the same route. */
+    select(id) {
+      if (!window.VocabUnits || Units.isActive(id)) return false;
+      const u = window.VocabUnits.select(id);
+      return !!u;
+    },
+    /** A short label: "Unidad 2 · Adjectives, ser and describing people". */
+    label(unit) { return unit.es + ' · ' + unit.meta.unit; },
+  };
+  PQ.Units = Units;
+
+  /* ------------------------------------------------------------
      Progress — per-word mastery (Leitner boxes) + XP, persisted
      ------------------------------------------------------------ */
-  const PROGRESS_KEY = 'pq.progress.v1';
+  const PROGRESS_KEY = 'pq' + UNIT_SUFFIX + '.progress.v1';   // Unidad 1 keeps the original key, later units get their own
   const MAX_BOX = 5;
   const Progress = {
     _d: Store.get(PROGRESS_KEY, { words: {}, xp: 0, sessions: 0, games: {}, bestStreak: 0, totalAnswers: 0, totalCorrect: 0 }),
@@ -422,7 +461,8 @@
       } else if (entry.forms) {
         sub = 'either form is fine';
       }
-      if (!sub && entry.topic === 'estar') sub = 'a form of estar';
+      const verb = entry.verb || (entry.topic === 'estar' ? 'estar' : null);
+      if (!sub && verb) sub = 'a form of ' + verb;
       return { kind: 'typed', entry, prompt: entry.en, sub, canonical, accepted, hint: Quiz.hint(entry, canonical) };
     },
     /** Multiple-choice: show English, choose the correctly spelled Spanish among accent traps. */
@@ -570,6 +610,30 @@
       while (stack.children.length > 3) stack.removeChild(stack.firstChild);
       setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, ms || 2200);
       return t;
+    },
+    /** The unit picker dialog: one row per vocab sheet, the active one marked; choosing another reloads on it. */
+    unitPicker() {
+      let modal = null;
+      const list = UI.h('div.unit-list', { role: 'list' });
+      Units.all().forEach((u) => {
+        const on = Units.isActive(u.id);
+        const st = Units.summaryOf(u);
+        list.appendChild(UI.h('button.unit-opt' + (on ? '.is-active' : ''), { type: 'button', role: 'listitem', dataset: { unit: u.id }, 'aria-current': on ? 'true' : null,
+          onclick: () => { if (on) { modal.close(); return; } Sound.play('click'); Units.select(u.id); } },
+          UI.h('span.unit-opt-n', null, String(u.n)),
+          UI.h('span.unit-opt-text', null,
+            UI.h('span.unit-opt-name', null, u.es, on ? UI.h('span.unit-opt-now', null, 'current') : null),
+            UI.h('span.unit-opt-desc', null, u.meta.unit),
+            UI.h('span.unit-opt-meta', null, st.total + ' words' + (st.seen ? ' · ' + st.seen + ' practiced · ' + st.mastered + ' mastered' : ' · not started'))),
+          UI.h('span.unit-opt-arrow', { 'aria-hidden': 'true' }, on ? '✓' : '→')));
+      });
+      modal = UI.modal({
+        title: 'Which unit?',
+        content: UI.h('div.stack', null,
+          UI.h('p.text-2.small', { style: { margin: 0 } }, 'Each unit is its own word list with its own progress. Sound settings are shared.'),
+          list),
+      });
+      return modal;
     },
     /** modal({title, content: Node|string, closable: true, onClose, large}) → { el, close } */
     modal(opts) {
@@ -1595,6 +1659,21 @@
     const lp = Progress.levelProgress();
     const weakest = Progress.weakest(5);
 
+    // Unit tabs: one per vocab sheet, the active one highlighted
+    if (Units.all().length > 1) {
+      const tabs = UI.h('div.unit-tabs', { role: 'tablist', 'aria-label': 'Vocabulary unit' });
+      Units.all().forEach((u) => {
+        const on = Units.isActive(u.id);
+        const st = Units.summaryOf(u);
+        tabs.appendChild(UI.h('button.unit-tab' + (on ? '.is-active' : ''), { type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false', dataset: { unit: u.id }, title: Units.label(u),
+          onclick: () => { if (!on) { Sound.play('click'); Units.select(u.id); } } },
+          UI.h('span.unit-tab-name', null, u.es),
+          UI.h('span.unit-tab-desc', null, u.meta.unit),
+          UI.h('span.unit-tab-meta', null, st.seen ? st.seen + ' of ' + st.total + ' practiced' : st.total + ' words')));
+      });
+      page.appendChild(tabs);
+    }
+
     // Hero
     const hero = UI.h('section.hero', null,
       UI.h('div.hero-text', null,
@@ -1634,7 +1713,7 @@
       modal = UI.modal({
         title: 'Reset all progress?',
         content: UI.h('div.stack', null,
-          UI.h('p.text-2', { style: { margin: 0 } }, 'This clears every word’s mastery, your XP and level, streaks and all game high scores on this device. It cannot be undone.'),
+          UI.h('p.text-2', { style: { margin: 0 } }, 'This clears every word’s mastery, your XP and level, streaks and all game high scores for ' + (Vocab.unit() ? Vocab.unit().es : 'this unit') + ' on this device' + (Units.all().length > 1 ? ' (the other units keep theirs)' : '') + '. It cannot be undone.'),
           UI.h('div.row', null, cancel, ok)),
       });
       setTimeout(() => { try { cancel.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 30);
@@ -1751,6 +1830,21 @@
       const root = document.getElementById('app');
       const brand = document.querySelector('.brand');
       if (brand) Garage.attach(brand);
+      // The footer line follows the active unit
+      const unit = Vocab.unit();
+      const foot = document.getElementById('footUnit');
+      if (foot && unit) foot.textContent = unit.meta.footer || unit.meta.unit;
+      // Header unit pill: opens the unit picker
+      const ub = document.getElementById('unitBtn');
+      if (ub && unit && Units.all().length > 1) {
+        UI.clear(ub);
+        ub.appendChild(UI.h('span.unit-pill-long', null, unit.es));          // "Unidad 2"
+        ub.appendChild(UI.h('span.unit-pill-short', null, 'U' + unit.n));    // "U2" on phones
+        ub.title = Units.label(unit) + ' · change unit';
+        ub.setAttribute('aria-label', Units.label(unit) + '. Change unit');
+        ub.hidden = false;
+        ub.addEventListener('click', () => { Sound.play('click'); UI.unitPicker(); });
+      }
       // Header XP pill + sound toggle
       const refreshXp = () => {
         const pill = document.getElementById('xpPill'); if (!pill) return;

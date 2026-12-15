@@ -1,10 +1,26 @@
 # Spanish Vocab 🎮
 
 A premium, zero-build website of games for memorizing the **spelling and accents** of the
-Spanish vocabulary sheet (*Prepositions, estar and the classroom*: prepositions, the verb estar and classroom nouns).
+Spanish vocabulary sheets, one unit at a time:
 
-All 41 words from the sheet are in `js/data.js`, in the sheet's order and cut into six groups of seven. The groups are the site's word filter: pick one or more on the home page, the Words page or the progress page and every game draws only from them. Progress, XP and per-word mastery are stored
+| Unit | Sheet | Words |
+| --- | --- | --- |
+| **Unidad 1** | *Prepositions, estar and the classroom*: prepositions, the verb estar and classroom nouns | 41 |
+| **Unidad 2** | *Adjectives, ser and describing people*: adjectives, the verb ser, questions about people (¿Cómo eres tú?) and other useful words | 41 |
+
+Each unit lives in its own file under `js/units/` (`unidad-1.js`, `unidad-2.js`), with its words in the
+sheet's order and cut into six groups of seven. `js/data.js` picks the active unit: the one chosen on this
+device, else the newest sheet. Switch units with the **Unidad** pill in the header (or the tabs at the top of
+the home page); the page reloads on the other sheet. Every unit keeps its own progress, XP, game bests and
+group filter (Unidad 1 under the original `pq.progress.v1` key, Unidad 2 under `pq.u2.progress.v1`), while
+sound settings and game preferences are shared. Gendered adjectives accept either form (*artístico* or
+*artística*), verb forms accept the bare verb (*soy*, *eres*), and questions are checked without their ¿? marks.
+
+The groups are the site's word filter: pick one or more on the home page, the Words page or the progress page and every game draws only from them. Progress, XP and per-word mastery are stored
 in your browser (`localStorage`), and weak words are served more often until they stick.
+
+To add a unit, copy `js/units/unidad-2.js`, give it the next `n` and a new `storage` suffix (e.g. `u3`), add its
+`<script>` tag before `js/data.js` in `index.html`, and bump the `?v=` cache-bust.
 
 ## Games
 
@@ -16,7 +32,7 @@ in your browser (`localStorage`), and weak words are served more often until the
 | **Memory Deck** | Spaced-repetition flashcards with pronunciation. |
 | **Word Rain** | Arcade typing defense: destroy falling words by spelling them correctly. |
 | **Word Highway** | Open-world 3D driving: an endless procedural world of roads and five blocky biomes (plains, forest, desert, snow, badlands), villages and cities, coins, trees, rocks, lava and frozen pools, plus landmarks of each biome (windmills, barns and water towers on the plains; watchtowers, campfires and mushrooms in the forest; pyramids, palms and adobe houses in the desert; igloos, lodges and cabins in the snow; volcanoes, mines and obelisks in the badlands; fountains, bus shelters, radio masts and billboards in cities). A day/night cycle (about eight minutes per day) moves the sun and moon, warms the dawn and dusk sky, brings out the stars, and at night lights the windows, street lamps and the car's headlights. Full car control (gas, brake, reverse, steering, handbrake, nitro) with a speedometer. The world is cut into walled districts; the gates between them sit on the roads and open only when you answer a word question, so you can roam off-road but never skip a gate. Drawn with a perspective projection on canvas, no libraries. |
-| **Final Quiz** | The test paper: all 41 words on one page, each typed from the English with its accents, and a single Submit button that grades the whole paper at once. No multiple choice, no accent tiles, no hints, and the group filter does not apply. Shuffled or in sheet order; blank answers count as missed (a dialog points them out before submitting). The result (correct out of 41, with accent slips counted apart) is kept as best, last and a short history, and the missed words can be practised straight after on a shorter paper. Sits under the games on the home page. |
+| **Final Quiz** | The test paper: all 41 words of the unit on one page, each typed from the English with its accents, and a single Submit button that grades the whole paper at once. No multiple choice, no accent tiles, no hints, and the group filter does not apply. Shuffled or in sheet order; blank answers count as missed (a dialog points them out before submitting). The result (correct out of 41, with accent slips counted apart) is kept as best, last and a short history, and the missed words can be practised straight after on a shorter paper. Sits under the games on the home page. |
 
 **Hidden extra:** triple-click the logo on the home page and a blank tab opens with a Playgama car game (Extreme Car Driving Simulator, served from Playgama's partner embed endpoint). The slug and an optional partner id live in `PQ.Garage` in `js/core.js`.
 
@@ -72,7 +88,9 @@ node tests/run-all.js            # everything below, in order
 node tests/core.test.js          # pure logic tests (normalization, accent checks, SRS)
 node tests/quizui.test.js        # the shared question widget in a real browser
 node tests/<game>.test.js        # one Playwright test per game / page module
+node tests/units.test.js         # the unit switcher and the Unidad 2 sheet (per-unit progress, every route)
 node tests/browser.test.js       # whole-site test: every route, every game, leaks, overflow
 ```
 
-Browser tests use the globally installed Playwright (`npm i -g playwright` + Chromium).
+Browser tests use the globally installed Playwright (`npm i -g playwright` + Chromium). They run against
+Unidad 1 unless a test asks `launch()` for another unit (`unit: 'u2'`, or `unit: null` for a first visit).
